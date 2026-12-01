@@ -58,6 +58,24 @@ fun ColumnScope.ConfigureDeviceWidget(
                 value = config.showMemory,
                 onValueChanged = { onWidgetUpdated(widget.copy(config = config.copy(showMemory = it))) },
             )
+            SwitchPreference(
+                title = stringResource(R.string.device_widget_show_power),
+                iconPadding = false,
+                value = config.showPower,
+                onValueChanged = { onWidgetUpdated(widget.copy(config = config.copy(showPower = it))) },
+            )
+            SwitchPreference(
+                title = stringResource(R.string.device_widget_show_network),
+                iconPadding = false,
+                value = config.showNetwork,
+                onValueChanged = { onWidgetUpdated(widget.copy(config = config.copy(showNetwork = it))) },
+            )
+            SwitchPreference(
+                title = stringResource(R.string.device_widget_show_system),
+                iconPadding = false,
+                value = config.showSystem,
+                onValueChanged = { onWidgetUpdated(widget.copy(config = config.copy(showSystem = it))) },
+            )
         }
     }
 }

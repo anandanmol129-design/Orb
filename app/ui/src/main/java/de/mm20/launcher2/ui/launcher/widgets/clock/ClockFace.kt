@@ -175,6 +175,7 @@ fun ClockWeather(
     compact: Boolean,
     darkColors: Boolean,
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
 ) {
     val weatherRepository: WeatherRepository = koinInject()
     val forecasts by remember(weatherRepository) {
@@ -198,7 +199,17 @@ fun ClockWeather(
     }
 
     Row(
-        modifier = modifier,
+        modifier = modifier
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable(onClick = onClick)
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                } else {
+                    Modifier
+                }
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         WeatherIcon(

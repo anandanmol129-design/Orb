@@ -1,17 +1,8 @@
 package de.mm20.launcher2.ui.launcher.widgets.device
 
-import android.app.ActivityManager
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.os.BatteryManager
-import android.os.Build
-import android.os.Environment
-import android.os.StatFs
-import android.provider.Settings
 import android.text.format.Formatter
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -20,13 +11,15 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,16 +27,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,165 +52,378 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import androidx.core.content.getSystemService
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
-import de.mm20.launcher2.ktx.tryStartActivity
+import de.mm20.launcher2.preferences.MeasurementSystem
 import de.mm20.launcher2.ui.R
+import de.mm20.launcher2.ui.locals.LocalMeasurementSystem
 import de.mm20.launcher2.widgets.DeviceWidget
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
+import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private data class BatteryState(
-    val level: Int,
-    val charging: Boolean,
-    val full: Boolean,
-    /** Degrees Celsius. */
-    val temperature: Float?,
-    val fullInMillis: Long?,
-)
-
-private data class Usage(val used: Long, val total: Long) {
-    val fraction get() = if (total <= 0) 0f else (used.toFloat() / total).coerceIn(0f, 1f)
-    val free get() = (total - used).coerceAtLeast(0)
-}
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DeviceWidget(widget: DeviceWidget) {
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
+    val imperial = LocalMeasurementSystem.current == MeasurementSystem.UnitedStates
+    val config = widget.config
 
-    var battery by remember { mutableStateOf<BatteryState?>(null) }
-    var storage by remember { mutableStateOf<Usage?>(null) }
-    var memory by remember { mutableStateOf<Usage?>(null) }
+    val resources by rememberSystemResources(
+        context = context,
+        observeBattery = true,
+        pollPowerDetails = config.showPower,
+        pollMemory = config.showMemory,
+        pollStorage = config.showStorage,
+        pollNetwork = config.showNetwork,
+        pollThermal = config.showTemperature,
+        pollSystem = config.showSystem,
+        intervalMs = 2000L,
+    )
 
-    DisposableEffect(context) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                battery = intent.toBatteryState(context)
+    val battery = resources.battery
+    val storage = resources.storage
+    val externalStorage = resources.externalStorage
+    val memory = resources.memory
+    val thermal = resources.thermal
+    val network = resources.network
+    val system = resources.system
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            BatteryRing(
+                state = battery,
+                modifier = Modifier
+                    .size(108.dp)
+                    .clip(CircleShape)
+                    .clickable { openBatterySettings(context) },
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = when {
+                                battery == null -> stringResource(R.string.device_widget_battery)
+                                battery.full -> stringResource(R.string.device_widget_full)
+                                battery.charging -> battery.fullInMillis?.let {
+                                    val minutes = (it / 60000).toInt().coerceAtLeast(1)
+                                    pluralStringResource(
+                                        R.plurals.battery_part_remaining_charge_time,
+                                        minutes,
+                                        minutes,
+                                    )
+                                } ?: stringResource(R.string.battery_part_charging)
+
+                                else -> stringResource(R.string.device_widget_battery)
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (config.showPower && battery?.powerSaveMode == true) {
+                            StatusBadge(
+                                text = stringResource(R.string.device_widget_power_saver),
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                        }
+                    }
+
+                    // Temperature & thermal status row
+                    if (config.showTemperature) {
+                        val temperature = battery?.temperatureC
+                        if (temperature != null || thermal != null) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                if (temperature != null) {
+                                    val hot = temperature >= 42f
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            painterResource(R.drawable.device_thermostat_24px),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(14.dp),
+                                            tint = if (hot) MaterialTheme.colorScheme.error
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Text(
+                                            text = formatTemperatureValue(temperature, imperial),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (hot) MaterialTheme.colorScheme.error
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(start = 2.dp),
+                                        )
+                                    }
+                                }
+                                if (thermal != null) {
+                                    val thermalHot = thermal.level.ordinal >= ThermalLevel.Moderate.ordinal
+                                    val label = thermalLabel(thermal.level)
+                                    val headroomText = thermal.headroom?.let {
+                                        " · ${(it * 100f).roundToInt()}%"
+                                    }.orEmpty()
+                                    Text(
+                                        text = "$label$headroomText",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (thermalHot) MaterialTheme.colorScheme.error
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Power details row (plugged type, wattage, current, voltage)
+                    if (config.showPower && battery != null) {
+                        val parts = buildList {
+                            when (battery.pluggedType) {
+                                PluggedType.Ac -> add(stringResource(R.string.device_widget_plugged_ac))
+                                PluggedType.Usb -> add(stringResource(R.string.device_widget_plugged_usb))
+                                PluggedType.Wireless -> add(stringResource(R.string.device_widget_plugged_wireless))
+                                PluggedType.None -> {}
+                            }
+                            battery.powerWatts?.let {
+                                add(String.format(Locale.getDefault(), "%.1f W", it))
+                            }
+                            battery.currentMa?.let {
+                                add("${abs(it)} mA")
+                            }
+                            battery.voltageMv?.let {
+                                add(String.format(Locale.getDefault(), "%.2f V", it / 1000f))
+                            }
+                        }
+                        if (parts.isNotEmpty()) {
+                            Text(
+                                text = parts.joinToString(" · "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                if (config.showStorage) {
+                    storage?.let {
+                        UsageMeter(
+                            icon = R.drawable.hard_disk_24px,
+                            label = stringResource(R.string.device_widget_storage),
+                            usage = it,
+                            onClick = { openStorageSettings(context) },
+                        )
+                    }
+                    externalStorage?.let {
+                        UsageMeter(
+                            icon = R.drawable.hard_disk_24px,
+                            label = stringResource(R.string.device_widget_external_storage),
+                            usage = it,
+                            onClick = { openStorageSettings(context) },
+                        )
+                    }
+                }
+                if (config.showMemory) {
+                    memory?.let {
+                        UsageMeter(
+                            icon = R.drawable.speed_24px,
+                            label = if (it.lowMemory) {
+                                stringResource(R.string.device_widget_memory_low)
+                            } else {
+                                stringResource(R.string.device_widget_memory)
+                            },
+                            usage = it,
+                            criticalOverride = it.lowMemory,
+                            onClick = { openMemorySettings(context) },
+                        )
+                    }
+                }
             }
         }
-        // ACTION_BATTERY_CHANGED is sticky, so this also delivers the current state immediately.
-        ContextCompat.registerReceiver(
-            context,
-            receiver,
-            IntentFilter(Intent.ACTION_BATTERY_CHANGED),
-            ContextCompat.RECEIVER_NOT_EXPORTED,
-        )?.let { battery = it.toBatteryState(context) }
-        onDispose { context.unregisterReceiver(receiver) }
+
+        val showBottomSection = (config.showNetwork && network != null) || (config.showSystem && system != null)
+        if (showBottomSection) {
+            HorizontalDivider(
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            )
+        }
+
+        if (config.showNetwork && network != null) {
+            NetworkRow(
+                network = network,
+                onClick = { openNetworkSettings(context, network.transport) },
+            )
+        }
+
+        if (config.showSystem && system != null) {
+            SystemRow(
+                system = system,
+                onClick = { openDeviceInfoSettings(context) },
+            )
+        }
     }
+}
 
-    LaunchedEffect(widget.config.showStorage, widget.config.showMemory) {
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            var tick = 0
-            while (true) {
-                // Free memory moves constantly, free storage barely does.
-                if (widget.config.showMemory) memory = readMemory(context)
-                if (widget.config.showStorage && tick % 20 == 0) storage = readStorage()
-                tick++
-                delay(3000)
-            }
-        }
+@Composable
+private fun NetworkRow(
+    network: NetworkInfo,
+    onClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    val transportLabel = when (network.transport) {
+        NetworkTransport.Wifi -> stringResource(R.string.device_widget_network_wifi)
+        NetworkTransport.Cellular -> stringResource(R.string.device_widget_network_cellular)
+        NetworkTransport.Ethernet -> stringResource(R.string.device_widget_network_ethernet)
+        NetworkTransport.Vpn -> stringResource(R.string.device_widget_network_vpn)
+        NetworkTransport.Offline -> stringResource(R.string.device_widget_network_offline)
     }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp),
+            .clip(MaterialTheme.shapes.small)
+            .clickable(onClick = onClick)
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        val state = battery
-        BatteryRing(
-            state = state,
-            modifier = Modifier
-                .size(108.dp)
-                .clip(CircleShape)
-                .clickable {
-                    context.tryStartActivity(
-                        Intent(Intent.ACTION_POWER_USAGE_SUMMARY)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                },
+        Icon(
+            painterResource(R.drawable.swap_vert_24px),
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column {
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
                 Text(
-                    text = when {
-                        state == null -> stringResource(R.string.device_widget_battery)
-                        state.full -> stringResource(R.string.device_widget_full)
-                        state.charging -> state.fullInMillis?.let {
-                            val minutes = (it / 60000).toInt().coerceAtLeast(1)
-                            pluralStringResource(
-                                R.plurals.battery_part_remaining_charge_time,
-                                minutes,
-                                minutes,
-                            )
-                        } ?: stringResource(R.string.battery_part_charging)
-
-                        else -> stringResource(R.string.device_widget_battery)
-                    },
-                    style = MaterialTheme.typography.titleMedium,
+                    text = transportLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                )
+                Text(
+                    text = "↓ ${formatSpeed(network.rxBytesPerSec)}  ↑ ${formatSpeed(network.txBytesPerSec)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val temperature = state?.temperature
-                if (widget.config.showTemperature && temperature != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            painterResource(R.drawable.device_thermostat_24px),
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                            tint = if (temperature >= 42f) MaterialTheme.colorScheme.error
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "${temperature.roundToInt()} °C",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (temperature >= 42f) MaterialTheme.colorScheme.error
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 2.dp),
-                        )
-                    }
-                }
             }
-            if (widget.config.showStorage) {
-                storage?.let {
-                    UsageMeter(
-                        icon = R.drawable.hard_disk_24px,
-                        label = stringResource(R.string.device_widget_storage),
-                        usage = it,
-                        onClick = {
-                            context.tryStartActivity(
-                                Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        },
-                    )
-                }
-            }
-            if (widget.config.showMemory) {
-                memory?.let {
-                    UsageMeter(
-                        icon = R.drawable.speed_24px,
-                        label = stringResource(R.string.device_widget_memory),
-                        usage = it,
-                    )
-                }
+            if (network.totalRxBytes > 0L || network.totalTxBytes > 0L) {
+                Text(
+                    text = "↓ ${Formatter.formatShortFileSize(context, network.totalRxBytes)} · ↑ ${Formatter.formatShortFileSize(context, network.totalTxBytes)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun BatteryRing(state: BatteryState?, modifier: Modifier = Modifier) {
+private fun SystemRow(
+    system: SystemDeviceInfo,
+    onClick: () -> Unit,
+) {
+    val uptimeText = formatDurationShort(system.uptimeElapsedMs)
+    val awakeText = stringResource(R.string.device_widget_awake, formatDurationShort(system.awakeMs))
+    val coresText = stringResource(R.string.device_widget_cores, system.cpuCores)
+    val meta = buildList {
+        add(coresText)
+        system.refreshRateHz?.let { add("$it Hz") }
+    }.joinToString(" · ")
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .clickable(onClick = onClick)
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            painterResource(R.drawable.schedule_24px),
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "${stringResource(R.string.device_widget_uptime)} $uptimeText · $awakeText",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusBadge(
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(containerColor)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = contentColor,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+internal fun thermalLabel(level: ThermalLevel): String = when (level) {
+    ThermalLevel.Normal -> stringResource(R.string.device_widget_thermal_normal)
+    ThermalLevel.Light -> stringResource(R.string.device_widget_thermal_light)
+    ThermalLevel.Moderate -> stringResource(R.string.device_widget_thermal_moderate)
+    ThermalLevel.Severe -> stringResource(R.string.device_widget_thermal_severe)
+    ThermalLevel.Critical -> stringResource(R.string.device_widget_thermal_critical)
+    ThermalLevel.Emergency -> stringResource(R.string.device_widget_thermal_emergency)
+}
+
+@Composable
+private fun BatteryRing(state: BatteryInfo?, modifier: Modifier = Modifier) {
     val level = state?.level ?: 0
     val charging = state?.charging == true
     val low = state != null && !charging && level <= 15
@@ -240,7 +444,7 @@ private fun BatteryRing(state: BatteryState?, modifier: Modifier = Modifier) {
     val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
 
     // While charging, a highlight keeps running along the filled part of the ring.
-    val shimmer = if (charging && state?.full != true) {
+    val shimmer = if (state != null && state.charging && !state.full) {
         val transition = rememberInfiniteTransition(label = "charging")
         transition.animateFloat(
             initialValue = 0f,
@@ -323,7 +527,8 @@ private fun BatteryRing(state: BatteryState?, modifier: Modifier = Modifier) {
 private fun UsageMeter(
     @DrawableRes icon: Int,
     label: String,
-    usage: Usage,
+    usage: UsageInfo,
+    criticalOverride: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -332,7 +537,7 @@ private fun UsageMeter(
         animationSpec = spring(stiffness = 80f),
         label = "usage",
     )
-    val critical = usage.fraction >= 0.9f
+    val critical = criticalOverride || usage.fraction >= 0.9f
     val color by animateColorAsState(
         if (critical) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary,
         label = "usageColor",
@@ -355,11 +560,14 @@ private fun UsageMeter(
                 painterResource(icon),
                 contentDescription = null,
                 modifier = Modifier.size(14.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (critical) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
+                color = if (critical) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
                     .padding(start = 4.dp, end = 8.dp)
                     .weight(1f),
@@ -390,45 +598,5 @@ private fun UsageMeter(
                 cornerRadius = radius,
             )
         }
-    }
-}
-
-private fun Intent.toBatteryState(context: Context): BatteryState? {
-    val level = getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-    val scale = getIntExtra(BatteryManager.EXTRA_SCALE, -1)
-    if (level < 0 || scale <= 0) return null
-    val status = getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-    val full = status == BatteryManager.BATTERY_STATUS_FULL
-    val charging = full || status == BatteryManager.BATTERY_STATUS_CHARGING
-    val temperature = getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
-        .takeIf { it != Int.MIN_VALUE && it != 0 }
-        ?.let { it / 10f }
-    val fullIn = if (charging && !full && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        context.getSystemService<BatteryManager>()
-            ?.computeChargeTimeRemaining()
-            ?.takeIf { it > 0 }
-    } else null
-    return BatteryState(
-        level = (level * 100f / scale).roundToInt(),
-        charging = charging,
-        full = full,
-        temperature = temperature,
-        fullInMillis = fullIn,
-    )
-}
-
-private fun readMemory(context: Context): Usage? {
-    val activityManager = context.getSystemService<ActivityManager>() ?: return null
-    val info = ActivityManager.MemoryInfo()
-    activityManager.getMemoryInfo(info)
-    return Usage(used = info.totalMem - info.availMem, total = info.totalMem)
-}
-
-private suspend fun readStorage(): Usage? = withContext(Dispatchers.IO) {
-    try {
-        val stat = StatFs(Environment.getDataDirectory().path)
-        Usage(used = stat.totalBytes - stat.availableBytes, total = stat.totalBytes)
-    } catch (e: IllegalArgumentException) {
-        null
     }
 }

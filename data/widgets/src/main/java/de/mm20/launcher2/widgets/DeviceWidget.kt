@@ -11,6 +11,9 @@ data class DeviceWidgetConfig(
     val showStorage: Boolean = true,
     val showMemory: Boolean = true,
     val showTemperature: Boolean = true,
+    val showPower: Boolean = true,
+    val showNetwork: Boolean = true,
+    val showSystem: Boolean = true,
 )
 
 data class DeviceWidget(

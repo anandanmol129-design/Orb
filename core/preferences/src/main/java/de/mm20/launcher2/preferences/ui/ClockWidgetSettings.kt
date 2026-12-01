@@ -17,6 +17,25 @@ data class ClockWidgetParts(
     val alarm: Boolean = false,
 )
 
+data class ClockWidgetStats(
+    val battery: Boolean = false,
+    val memory: Boolean = false,
+    val storage: Boolean = false,
+    val network: Boolean = false,
+    val thermal: Boolean = false,
+    val uptime: Boolean = false,
+) {
+    val enabledCount: Int
+        get() = (if (battery) 1 else 0) +
+            (if (memory) 1 else 0) +
+            (if (storage) 1 else 0) +
+            (if (network) 1 else 0) +
+            (if (thermal) 1 else 0) +
+            (if (uptime) 1 else 0)
+
+    val anyEnabled: Boolean get() = enabledCount > 0
+}
+
 class ClockWidgetSettings internal constructor(
     private val launcherDataStore: LauncherDataStore,
 ) {
@@ -164,6 +183,42 @@ class ClockWidgetSettings internal constructor(
         launcherDataStore.update {
             it.copy(clockWidgetShowWeather = enabled)
         }
+    }
+
+    val stats: Flow<ClockWidgetStats>
+        get() = launcherDataStore.data.map {
+            ClockWidgetStats(
+                battery = it.clockWidgetStatBattery,
+                memory = it.clockWidgetStatMemory,
+                storage = it.clockWidgetStatStorage,
+                network = it.clockWidgetStatNetwork,
+                thermal = it.clockWidgetStatThermal,
+                uptime = it.clockWidgetStatUptime,
+            )
+        }.distinctUntilChanged()
+
+    fun setStatBattery(enabled: Boolean) {
+        launcherDataStore.update { it.copy(clockWidgetStatBattery = enabled) }
+    }
+
+    fun setStatMemory(enabled: Boolean) {
+        launcherDataStore.update { it.copy(clockWidgetStatMemory = enabled) }
+    }
+
+    fun setStatStorage(enabled: Boolean) {
+        launcherDataStore.update { it.copy(clockWidgetStatStorage = enabled) }
+    }
+
+    fun setStatNetwork(enabled: Boolean) {
+        launcherDataStore.update { it.copy(clockWidgetStatNetwork = enabled) }
+    }
+
+    fun setStatThermal(enabled: Boolean) {
+        launcherDataStore.update { it.copy(clockWidgetStatThermal = enabled) }
+    }
+
+    fun setStatUptime(enabled: Boolean) {
+        launcherDataStore.update { it.copy(clockWidgetStatUptime = enabled) }
     }
 
     val useSmartspacer

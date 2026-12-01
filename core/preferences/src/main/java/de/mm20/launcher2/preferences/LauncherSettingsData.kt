@@ -58,6 +58,12 @@ data class LauncherSettingsData internal constructor(
     /** Height of the built-in clock in dp, or null to use its natural height. */
     val clockWidgetHeight: Int? = null,
     val clockWidgetShowWeather: Boolean = true,
+    val clockWidgetStatBattery: Boolean = false,
+    val clockWidgetStatMemory: Boolean = false,
+    val clockWidgetStatStorage: Boolean = false,
+    val clockWidgetStatNetwork: Boolean = false,
+    val clockWidgetStatThermal: Boolean = false,
+    val clockWidgetStatUptime: Boolean = false,
     val clockWidgetAlarmPart: Boolean = true,
     @Deprecated("")
     @SerialName("clockWidgetBatteryPart")

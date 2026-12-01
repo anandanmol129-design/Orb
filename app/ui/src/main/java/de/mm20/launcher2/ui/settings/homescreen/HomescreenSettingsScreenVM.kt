@@ -20,6 +20,7 @@ import de.mm20.launcher2.preferences.SearchBarStyle
 import de.mm20.launcher2.preferences.SystemBarColors
 import de.mm20.launcher2.preferences.WallpaperType
 import de.mm20.launcher2.preferences.ui.ClockWidgetSettings
+import de.mm20.launcher2.preferences.ui.ClockWidgetStats
 import de.mm20.launcher2.preferences.ui.GestureSettings
 import de.mm20.launcher2.preferences.ui.UiSettings
 import kotlinx.coroutines.flow.SharingStarted
@@ -158,6 +159,33 @@ class HomescreenSettingsScreenVM(
 
     fun setWidgetEditButton(editButton: Boolean) {
         uiSettings.setWidgetEditButton(editButton)
+    }
+
+    val clockStats = clockWidgetSettings.stats
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), ClockWidgetStats())
+
+    fun setClockStatBattery(enabled: Boolean) {
+        clockWidgetSettings.setStatBattery(enabled)
+    }
+
+    fun setClockStatMemory(enabled: Boolean) {
+        clockWidgetSettings.setStatMemory(enabled)
+    }
+
+    fun setClockStatStorage(enabled: Boolean) {
+        clockWidgetSettings.setStatStorage(enabled)
+    }
+
+    fun setClockStatNetwork(enabled: Boolean) {
+        clockWidgetSettings.setStatNetwork(enabled)
+    }
+
+    fun setClockStatThermal(enabled: Boolean) {
+        clockWidgetSettings.setStatThermal(enabled)
+    }
+
+    fun setClockStatUptime(enabled: Boolean) {
+        clockWidgetSettings.setStatUptime(enabled)
     }
 
     val chargingAnimation = uiSettings.chargingAnimation

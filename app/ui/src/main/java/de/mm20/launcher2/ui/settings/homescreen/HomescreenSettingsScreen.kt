@@ -89,6 +89,7 @@ fun HomescreenSettingsScreen() {
     val hideStatusBar by viewModel.hideStatusBar.collectAsStateWithLifecycle(null)
     val hideNavBar by viewModel.hideNavBar.collectAsStateWithLifecycle(null)
     val chargingAnimation by viewModel.chargingAnimation.collectAsStateWithLifecycle(null)
+    val clockStats by viewModel.clockStats.collectAsStateWithLifecycle()
 
     PreferenceScreen(title = stringResource(id = R.string.preference_screen_homescreen)) {
         item {
@@ -154,6 +155,54 @@ fun HomescreenSettingsScreen() {
                     onValueChanged = {
                         viewModel.setWidgetEditButton(it)
                     })
+                SwitchPreference(
+                    title = stringResource(R.string.preference_clock_stats_battery),
+                    summary = stringResource(R.string.preference_clock_stats_battery_summary),
+                    value = clockStats.battery,
+                    onValueChanged = {
+                        viewModel.setClockStatBattery(it)
+                    },
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.preference_clock_stats_memory),
+                    summary = stringResource(R.string.preference_clock_stats_memory_summary),
+                    value = clockStats.memory,
+                    onValueChanged = {
+                        viewModel.setClockStatMemory(it)
+                    },
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.preference_clock_stats_storage),
+                    summary = stringResource(R.string.preference_clock_stats_storage_summary),
+                    value = clockStats.storage,
+                    onValueChanged = {
+                        viewModel.setClockStatStorage(it)
+                    },
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.preference_clock_stats_network),
+                    summary = stringResource(R.string.preference_clock_stats_network_summary),
+                    value = clockStats.network,
+                    onValueChanged = {
+                        viewModel.setClockStatNetwork(it)
+                    },
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.preference_clock_stats_thermal),
+                    summary = stringResource(R.string.preference_clock_stats_thermal_summary),
+                    value = clockStats.thermal,
+                    onValueChanged = {
+                        viewModel.setClockStatThermal(it)
+                    },
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.preference_clock_stats_uptime),
+                    summary = stringResource(R.string.preference_clock_stats_uptime_summary),
+                    value = clockStats.uptime,
+                    onValueChanged = {
+                        viewModel.setClockStatUptime(it)
+                    },
+                )
             }
 
         }

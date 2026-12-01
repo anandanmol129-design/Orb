@@ -56,6 +56,7 @@ import de.mm20.launcher2.preferences.BatteryStatusVisibility
 import de.mm20.launcher2.preferences.ClockWidgetColors
 import de.mm20.launcher2.preferences.ClockWidgetStyle
 import de.mm20.launcher2.preferences.ui.ClockWidgetSettings
+import de.mm20.launcher2.preferences.ui.ClockWidgetStats
 import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.base.LocalTime
 import de.mm20.launcher2.ui.component.Banner
@@ -433,9 +434,9 @@ fun Clock(
 }
 
 /**
- * The dynamic zone with the current weather. Next to the date it reads as one line
- * ("Thursday, November 12  ☁ 25°C"); with another part (music, alarm, …) the weather gets its own
- * line so it stays visible.
+ * The dynamic zone with the current weather and optional system resource stats.
+ * Automatically places a single item beside the date when space allows, or flows multiple items
+ * neatly underneath the date/calendar line.
  */
 @Composable
 private fun PartWithWeather(
@@ -447,18 +448,61 @@ private fun PartWithWeather(
 ) {
     val clockSettings: ClockWidgetSettings = koinInject()
     val showWeather by clockSettings.showWeather.collectAsState(initial = true)
-    val weather = @Composable {
-        if (showWeather) ClockWeather(compact = compact, darkColors = darkColors)
-    }
-    if (!compact && (provider == null || provider is DatePartProvider)) {
-        Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-            if (provider != null) DynamicZone(compact = false, provider = provider)
-            weather()
+    val stats by clockSettings.stats.collectAsState(initial = ClockWidgetStats())
+    var showWeatherPopup by remember { mutableStateOf(false) }
+
+    val weather: (@Composable () -> Unit)? = if (showWeather) {
+        {
+            ClockWeather(
+                compact = compact,
+                darkColors = darkColors,
+                onClick = { showWeatherPopup = true },
+            )
+        }
+    } else null
+
+    val isDateOrEmpty = provider == null || provider is DatePartProvider
+    val placeStatsBesideDate = shouldPlaceStatsBesideDate(
+        compact = compact,
+        showWeather = showWeather,
+        enabledStatCount = stats.enabledCount,
+        isDatePart = isDateOrEmpty,
+    )
+
+    if (!compact && isDateOrEmpty) {
+        Column(
+            modifier = modifier,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (provider != null) DynamicZone(compact = false, provider = provider)
+                weather?.invoke()
+                if (placeStatsBesideDate) {
+                    ClockStats(
+                        stats = stats,
+                        compact = false,
+                    )
+                }
+            }
+            if (stats.anyEnabled && !placeStatsBesideDate) {
+                ClockStats(
+                    stats = stats,
+                    compact = false,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
         }
     } else if (!compact) {
         Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-            weather()
+            weather?.invoke()
             DynamicZone(compact = false, provider = provider)
+            if (stats.anyEnabled) {
+                ClockStats(
+                    stats = stats,
+                    compact = false,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
         }
     } else {
         Column(modifier = modifier) {
@@ -468,8 +512,23 @@ private fun PartWithWeather(
                 provider = provider,
             )
             // Lines up with the date button's text.
-            Box(modifier = Modifier.padding(start = 12.dp)) { weather() }
+            if (stats.anyEnabled) {
+                ClockStats(
+                    stats = stats,
+                    compact = true,
+                    modifier = Modifier.padding(start = 12.dp, top = 2.dp),
+                    leadingContent = weather,
+                )
+            } else if (weather != null) {
+                Box(modifier = Modifier.padding(start = 12.dp)) { weather() }
+            }
         }
+    }
+
+    if (showWeatherPopup) {
+        WeatherWidgetPopupDialog(
+            onDismiss = { showWeatherPopup = false },
+        )
     }
 }
 

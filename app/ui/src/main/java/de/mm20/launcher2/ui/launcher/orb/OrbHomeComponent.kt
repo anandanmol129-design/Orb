@@ -532,6 +532,21 @@ internal object OrbHomeComponent : ScaffoldComponent() {
             } else {
                 minSide * 0.28f * orbScale
             }
+            val orbRimColor = media.accent ?: if (media.playing) Color.White else Color(0xFF8E9099)
+            val morphAnchor = OrbMorphAnchor(
+                center = center,
+                radius = sphereRadius,
+                shape = orbShape,
+                fill = orbFill,
+                rimColor = orbRimColor,
+                isSleeping = sleeping,
+            )
+            SideEffect {
+                if (state.orbMorphAnchor != morphAnchor) {
+                    state.orbMorphAnchor = morphAnchor
+                }
+            }
+            val hideOrbForMorph = state.isOrbSearchMorph && state.currentProgress > 0.001f
             pieRadius = sphereRadius * 1.43f
             deadZone = maxOf(sphereRadius + with(density) { 4.dp.toPx() }, sphereRadius * 1.07f)
             // Touches only count within this radius of the orb; the rest of the screen
@@ -990,7 +1005,9 @@ internal object OrbHomeComponent : ScaffoldComponent() {
                 OrbSphere(
                     state = orbState,
                     lookAt = lookAt,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = if (hideOrbForMorph) 0f else 1f },
                     orbCenter = center,
                     orbRadius = sphereRadius,
                     shape = orbShape,

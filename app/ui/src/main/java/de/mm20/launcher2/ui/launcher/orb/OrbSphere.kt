@@ -444,6 +444,7 @@ fun OrbSphere(
         }
     }
     val waveMeasure = remember { PathMeasure() }
+    val brushBuffers = remember { BrushStrokeBuffers() }
     val artReveal = remember { Path() }
     val holePath = remember { Path() }
     val artClip = remember { Path() }
@@ -676,20 +677,23 @@ fun OrbSphere(
                 }
                 when {
                     isSleep -> {
-                        // Sleeping: a transparent outline with a thin edge, so the assistant
-                        // reads as "off" while the wallpaper stays visible through the centre.
-                        drawPath(
+                        // Sleeping: a transparent outline with a delicate brush edge, so the
+                        // assistant reads as "off" while the wallpaper stays visible through the centre.
+                        drawBrushStroke(
                             path = bodyPath,
                             color = Color(0xFFAFB0B8),
-                            style = Stroke(width = maxOf(r * 0.022f, 1.5f)),
+                            baseWidth = orbBrushStrokeWidth(r, fill, isSleep = true),
+                            buffers = brushBuffers,
                         )
                     }
                     fill == OrbFill.Outline -> {
-                        // Hollow body: just the edge, so the wallpaper shows through the centre.
-                        drawPath(
+                        // Hollow body: an organic, uneven-thickness paintbrush stroke so the
+                        // wallpaper shows through the centre.
+                        drawBrushStroke(
                             path = bodyPath,
                             color = rim,
-                            style = Stroke(width = maxOf(r * 0.055f, 2f)),
+                            baseWidth = orbBrushStrokeWidth(r, fill, isSleep = false),
+                            buffers = brushBuffers,
                         )
                     }
                     else -> {
@@ -702,10 +706,11 @@ fun OrbSphere(
                                 radius = r * 1.8f,
                             ),
                         )
-                        drawPath(
+                        drawBrushStroke(
                             path = bodyPath,
                             color = Color(0xFFD9DAE1),
-                            style = Stroke(width = r * 0.03f),
+                            baseWidth = orbBrushStrokeWidth(r, fill, isSleep = false),
+                            buffers = brushBuffers,
                         )
                     }
                 }
@@ -757,11 +762,12 @@ fun OrbSphere(
                                 center = body,
                             )
                         }
-                        drawPath(
+                        drawBrushStroke(
                             path = bodyPath,
                             color = rim,
+                            baseWidth = maxOf(r * 0.055f, 2.2f),
+                            buffers = brushBuffers,
                             alpha = showSide,
-                            style = Stroke(width = r * 0.035f),
                         )
                     }
 

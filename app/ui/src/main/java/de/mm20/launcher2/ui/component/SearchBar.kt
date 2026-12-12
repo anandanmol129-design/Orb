@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActionScope
 import androidx.compose.foundation.text.KeyboardActions
@@ -29,11 +30,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -44,6 +49,10 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import de.mm20.launcher2.preferences.SearchBarStyle
 import de.mm20.launcher2.ui.R
+import de.mm20.launcher2.ui.launcher.orb.BrushStrokeBuffers
+import de.mm20.launcher2.ui.launcher.orb.SearchBarBrushWidth
+import de.mm20.launcher2.ui.launcher.orb.SearchBarCornerRadius
+import de.mm20.launcher2.ui.launcher.orb.drawBrushRoundRect
 import de.mm20.launcher2.ui.layout.BottomReversed
 import de.mm20.launcher2.ui.theme.transparency.transparency
 
@@ -62,7 +71,11 @@ fun SearchBar(
     readOnly: Boolean = false,
     menu: @Composable RowScope.() -> Unit = {},
     actions: @Composable ColumnScope.() -> Unit = {},
-    onKeyboardActionGo: (KeyboardActionScope.() -> Unit)? = null
+    onKeyboardActionGo: (KeyboardActionScope.() -> Unit)? = null,
+    orbBrushOutlineColor: Color? = null,
+    hideContainer: Boolean = false,
+    contentAlpha: Float = 1f,
+    onBoundsChanged: ((Rect) -> Unit)? = null,
 ) {
 
     val transition = updateTransition(level, label = "Searchbar")
@@ -133,16 +146,53 @@ fun SearchBar(
         else 1f
     }
 
+    val brushBuffers = remember { BrushStrokeBuffers() }
+    val cardShape = if (orbBrushOutlineColor != null) {
+        RoundedCornerShape(SearchBarCornerRadius)
+    } else {
+        MaterialTheme.shapes.medium
+    }
+    val effectiveOpacity = if (hideContainer) 1f else opacity
+    val cardModifier = modifier
+        .let { base ->
+            if (onBoundsChanged != null) {
+                base.onGloballyPositioned { coords ->
+                    onBoundsChanged(coords.boundsInRoot())
+                }
+            } else {
+                base
+            }
+        }
+        .alpha(effectiveOpacity)
+        .let { base ->
+            if (orbBrushOutlineColor != null && !hideContainer) {
+                base.drawWithContent {
+                    drawContent()
+                    val cornerPx = minOf(size.height * 0.5f, SearchBarCornerRadius.toPx())
+                    drawBrushRoundRect(
+                        rect = Rect(0f, 0f, size.width, size.height),
+                        cornerRadius = cornerPx,
+                        color = orbBrushOutlineColor,
+                        baseWidth = SearchBarBrushWidth.toPx(),
+                        buffers = brushBuffers,
+                    )
+                }
+            } else {
+                base
+            }
+        }
+
     LauncherCard(
-        modifier = modifier
-            .alpha(opacity),
-        backgroundOpacity = backgroundOpacity,
-        elevation = elevation
+        modifier = cardModifier,
+        shape = cardShape,
+        backgroundOpacity = if (hideContainer) 0f else backgroundOpacity,
+        elevation = if (hideContainer) 0.dp else elevation,
     ) {
         CompositionLocalProvider(
             LocalContentColor provides contentColor
         ) {
             Column(
+                modifier = if (contentAlpha < 0.999f) Modifier.alpha(contentAlpha) else Modifier,
                 verticalArrangement = if (reverse) Arrangement.BottomReversed else Arrangement.Top
             ) {
                 Row(

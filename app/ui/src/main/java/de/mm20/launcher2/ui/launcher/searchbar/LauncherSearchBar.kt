@@ -21,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -49,7 +51,11 @@ fun LauncherSearchBar(
     darkColors: Boolean = false,
     bottomSearchBar: Boolean = false,
     searchBarOffset: () -> Int = { 0 },
-    onKeyboardActionGo: (KeyboardActionScope.() -> Unit)? = null
+    onKeyboardActionGo: (KeyboardActionScope.() -> Unit)? = null,
+    orbBrushOutlineColor: Color? = null,
+    hideContainer: Boolean = false,
+    contentAlpha: Float = 1f,
+    onSearchBarBoundsChanged: ((Rect) -> Unit)? = null,
 ) {
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -151,7 +157,11 @@ fun LauncherSearchBar(
             focusRequester = focusRequester,
             onFocus = { onFocusChange(true) },
             onUnfocus = { onFocusChange(false) },
-            onKeyboardActionGo = onKeyboardActionGo
+            onKeyboardActionGo = onKeyboardActionGo,
+            orbBrushOutlineColor = orbBrushOutlineColor,
+            hideContainer = hideContainer,
+            contentAlpha = contentAlpha,
+            onBoundsChanged = onSearchBarBoundsChanged,
         )
     }
 }

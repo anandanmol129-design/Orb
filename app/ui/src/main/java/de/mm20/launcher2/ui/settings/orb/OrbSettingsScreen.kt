@@ -88,6 +88,8 @@ import de.mm20.launcher2.orb.pie.PieRepository
 import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.launcher.orb.appPieId
 import de.mm20.launcher2.ui.launcher.orb.folderId
+import de.mm20.launcher2.ui.launcher.orb.BrushStrokeBuffers
+import de.mm20.launcher2.ui.launcher.orb.drawBrushStroke
 import de.mm20.launcher2.ui.launcher.orb.orbBodyPath
 import de.mm20.launcher2.voice.AiProvider
 import de.mm20.launcher2.voice.VoiceSettings
@@ -968,6 +970,7 @@ private fun ShapeOption(
                 ),
             contentAlignment = Alignment.Center,
         ) {
+            val brushBuffers = remember { BrushStrokeBuffers(sampleCount = 64) }
             Canvas(Modifier.size(34.dp)) {
                 val r = size.minDimension / 2f
                 val path = orbBodyPath(shape, Offset.Zero, r)
@@ -978,7 +981,7 @@ private fun ShapeOption(
                 )
                 path.translate(offset)
                 if (fill == OrbFill.Outline) {
-                    drawPath(path, color = tint, style = Stroke(width = r * 0.18f))
+                    drawBrushStroke(path, color = tint, baseWidth = r * 0.24f, buffers = brushBuffers)
                 } else {
                     drawPath(path, color = tint)
                 }
@@ -1022,6 +1025,7 @@ private fun FillOption(
                 ),
             contentAlignment = Alignment.Center,
         ) {
+            val brushBuffers = remember { BrushStrokeBuffers(sampleCount = 64) }
             Canvas(Modifier.size(34.dp)) {
                 val r = size.minDimension / 2f
                 val path = orbBodyPath(shape, Offset.Zero, r)
@@ -1032,7 +1036,7 @@ private fun FillOption(
                 )
                 path.translate(offset)
                 if (fill == OrbFill.Outline) {
-                    drawPath(path, color = tint, style = Stroke(width = r * 0.18f))
+                    drawBrushStroke(path, color = tint, baseWidth = r * 0.24f, buffers = brushBuffers)
                 } else {
                     drawPath(path, color = tint)
                 }

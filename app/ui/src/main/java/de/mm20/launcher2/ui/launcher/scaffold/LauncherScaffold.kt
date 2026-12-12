@@ -71,6 +71,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -81,6 +82,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
@@ -102,6 +105,10 @@ import de.mm20.launcher2.searchactions.actions.SearchAction
 import de.mm20.launcher2.ui.component.SearchBarLevel
 import de.mm20.launcher2.ui.ktx.toPixels
 import de.mm20.launcher2.ui.launcher.SharedLauncherActivity
+import de.mm20.launcher2.ui.launcher.orb.OrbHomeComponent
+import de.mm20.launcher2.ui.launcher.orb.OrbMorphAnchor
+import de.mm20.launcher2.ui.launcher.orb.OrbSearchMorphOverlay
+import de.mm20.launcher2.ui.launcher.orb.orbSearchBarStrokeColor
 import de.mm20.launcher2.ui.launcher.wallpaper.WallpaperPointer
 import de.mm20.launcher2.ui.launcher.helper.WallpaperBlur
 import de.mm20.launcher2.ui.launcher.scaffold.animation.Offset3D
@@ -264,8 +271,8 @@ enum class Gesture(val orientation: Orientation?) {
 }
 
 /** Zoom transition for pages opened by a tap or the home button: quick out of the gate, soft landing. */
-private val ZoomOpenSpec = tween<Offset3D>(280, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))
-private val ZoomCloseSpec = tween<Offset3D>(200, easing = FastOutSlowInEasing)
+private val ZoomOpenSpec = tween<Offset3D>(320, easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f))
+private val ZoomCloseSpec = tween<Offset3D>(220, easing = FastOutSlowInEasing)
 
 internal class LauncherScaffoldState(
     private val config: ScaffoldConfiguration,
@@ -473,7 +480,7 @@ internal class LauncherScaffoldState(
      */
     val currentProgress by derivedStateOf {
         val dir = currentGesture ?: return@derivedStateOf 0f
-        val controller = getAnimationController(dir) ?: return@derivedStateOf 0f
+        val controller = getAnimationController(currentAnimation) ?: return@derivedStateOf 0f
         controller.calculateProgress(
             direction = dir,
             offset = currentOffset3D,
@@ -488,6 +495,14 @@ internal class LauncherScaffoldState(
 
     val currentComponent by derivedStateOf {
         openedComponent ?: currentGesture?.let { config[it]?.component }
+    }
+
+    /** Latest orb geometry/style reported by [OrbHomeComponent] for morphing into the search bar. */
+    var orbMorphAnchor by mutableStateOf<OrbMorphAnchor?>(null)
+
+    /** True while launching, showing, or dismissing search from the orb home screen. */
+    val isOrbSearchMorph by derivedStateOf {
+        config.homeComponent === OrbHomeComponent && currentComponent is SearchComponent
     }
 
     /**
@@ -1334,9 +1349,15 @@ internal fun LauncherScaffold(
         }
 
 
+        var scaffoldRootOffset by remember { mutableStateOf(Offset.Zero) }
+        var measuredSearchBarRect by remember { mutableStateOf<Rect?>(null) }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .onGloballyPositioned { coords ->
+                    scaffoldRootOffset = coords.positionInRoot()
+                }
                 .hazeSource(hazeState)
                 .nestedScroll(nestedScrollConnection)
                 .draggable2D(
@@ -1474,16 +1495,73 @@ internal fun LauncherScaffold(
                     .asPaddingValues(),
             )
 
+            val searchBarInsetsPadding = systemBarInsets
+                .union(WindowInsets.ime)
+                .add(filterBarInsets)
+                .asPaddingValues()
+
+            val isOrbHome = config.homeComponent === OrbHomeComponent
+            val orbAnchor = state.orbMorphAnchor
+            val morphProgress = state.currentProgress
+            val isMorphingSearch = state.isOrbSearchMorph && orbAnchor != null
+            val isMorphInFlight = isMorphingSearch && morphProgress > 0.001f && morphProgress < 0.999f
+
+            if (isMorphInFlight) {
+                val anchor = orbAnchor
+                val fallbackRect = remember(
+                    widthPx,
+                    heightPx,
+                    config.searchBarPosition,
+                    searchBarInsetsPadding,
+                    density,
+                ) {
+                    with(density) {
+                        val maxBarW = minOf(widthPx, 916.dp.toPx())
+                        val pad = 8.dp.toPx()
+                        val barW = (maxBarW - pad * 2f).coerceAtLeast(0f)
+                        val barH = 48.dp.toPx()
+                        val left = (widthPx - barW) * 0.5f
+                        val top = if (config.searchBarPosition == SearchBarPosition.Top) {
+                            searchBarInsetsPadding.calculateTopPadding().toPx() + pad
+                        } else {
+                            heightPx - searchBarInsetsPadding.calculateBottomPadding().toPx() - pad - barH
+                        }
+                        Rect(left, top, left + barW, top + barH)
+                    }
+                }
+                val targetRect = measuredSearchBarRect
+                    ?.takeIf { it.width > 0f && it.height > 0f && it.top >= -it.height && it.bottom <= heightPx + it.height }
+                    ?: fallbackRect
+
+                OrbSearchMorphOverlay(
+                    anchor = anchor,
+                    targetRect = targetRect,
+                    progress = morphProgress,
+                    surfaceColor = MaterialTheme.colorScheme.surface.copy(
+                        alpha = MaterialTheme.transparency.surface.coerceIn(0f, 1f),
+                    ),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            val orbOutlineColor = if (isOrbHome && orbAnchor != null) {
+                orbSearchBarStrokeColor(orbAnchor)
+            } else {
+                null
+            }
+            val searchBarContentAlpha = if (isMorphInFlight) {
+                ((morphProgress - 0.5f) * 2f).coerceIn(0f, 1f)
+            } else {
+                1f
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .searchBarAnimation(
                         state,
                         config,
-                        systemBarInsets
-                            .union(WindowInsets.ime)
-                            .add(filterBarInsets)
-                            .asPaddingValues()
+                        searchBarInsetsPadding,
                     )
             ) {
                 LauncherSearchBar(
@@ -1512,6 +1590,16 @@ internal fun LauncherScaffold(
                     darkColors = config.darkSearchBar,
                     isSearchOpen = state.currentComponent is SearchComponent && state.isSettledOnSecondaryPage ||
                             config.homeComponent is SearchComponent && !state.isSettledOnSecondaryPage,
+                    orbBrushOutlineColor = orbOutlineColor,
+                    hideContainer = isMorphInFlight,
+                    contentAlpha = searchBarContentAlpha,
+                    onSearchBarBoundsChanged = if (isOrbHome) {
+                        { rootRect ->
+                            if (state.isOrbSearchMorph) {
+                                measuredSearchBarRect = rootRect.translate(-scaffoldRootOffset)
+                            }
+                        }
+                    } else null,
                 )
             }
             if (isFilterBarVisible) {
@@ -1682,12 +1770,18 @@ private fun Modifier.homePageAnimation(
     if (state.currentAnimation == ScaffoldAnimation.ZoomIn) {
         return this then Modifier
             .graphicsLayer {
-                // Home swells toward the viewer and is gone by the halfway point, as if the
-                // page were opening out of the orb.
                 val p = state.currentProgress
-                scaleX = 1f + p * 0.12f
-                scaleY = 1f + p * 0.12f
-                alpha = (1f - p * 2f).coerceIn(0f, 1f)
+                if (state.isOrbSearchMorph) {
+                    // The orb itself stretches into the search bar in the overlay; fade the rest
+                    // of the home screen cleanly without shifting its coordinate space.
+                    alpha = (1f - p * 2.2f).coerceIn(0f, 1f)
+                } else {
+                    // Home swells toward the viewer and is gone by the halfway point, as if the
+                    // page were opening out of the orb.
+                    scaleX = 1f + p * 0.12f
+                    scaleY = 1f + p * 0.12f
+                    alpha = (1f - p * 2f).coerceIn(0f, 1f)
+                }
             }
             .background(backgroundColor)
     }
@@ -1811,7 +1905,7 @@ private fun Modifier.searchBarAnimation(
     val systemBarInset =
         if (config.searchBarPosition == SearchBarPosition.Top) insets.calculateTopPadding() else insets.calculateBottomPadding()
 
-    val offset = if (config.searchBarStyle == SearchBarStyle.Hidden) {
+    val offset = if (config.searchBarStyle == SearchBarStyle.Hidden && !state.isOrbSearchMorph) {
         offsetFactor * (1 - progress).pow(2) * (128.dp + systemBarInset)
     } else {
         0.dp

@@ -508,7 +508,7 @@ fun OrbSphere(
     val raceSwept = remember { Path() }
     val raceLane = remember { Path() }
     val rim by animateColorAsState(
-        targetValue = accent ?: if (playing) Color.White else Color(0xFF8E9099),
+        targetValue = accent ?: Color.White,
         animationSpec = tween(600),
         label = "rim",
     )
@@ -708,7 +708,7 @@ fun OrbSphere(
                         )
                         drawBrushStroke(
                             path = bodyPath,
-                            color = Color(0xFFD9DAE1),
+                            color = Color.White,
                             baseWidth = orbBrushStrokeWidth(r, fill, isSleep = false),
                             buffers = brushBuffers,
                         )

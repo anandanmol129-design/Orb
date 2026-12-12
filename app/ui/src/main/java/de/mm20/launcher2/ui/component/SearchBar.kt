@@ -76,6 +76,7 @@ fun SearchBar(
     hideContainer: Boolean = false,
     contentAlpha: Float = 1f,
     onBoundsChanged: ((Rect) -> Unit)? = null,
+    leadingIcon: (@Composable () -> Unit)? = null,
 ) {
 
     val transition = updateTransition(level, label = "Searchbar")
@@ -199,12 +200,21 @@ fun SearchBar(
                     modifier = Modifier.height(48.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        modifier = Modifier.padding(12.dp),
-                        painter = painterResource(R.drawable.search_24px),
-                        contentDescription = null,
-                        tint = contentColor
-                    )
+                    if (leadingIcon != null) {
+                        Box(
+                            modifier = Modifier.padding(12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            leadingIcon()
+                        }
+                    } else {
+                        Icon(
+                            modifier = Modifier.padding(12.dp),
+                            painter = painterResource(R.drawable.search_24px),
+                            contentDescription = null,
+                            tint = contentColor
+                        )
+                    }
                     Box(
                         modifier = Modifier.weight(1f)
                     ) {

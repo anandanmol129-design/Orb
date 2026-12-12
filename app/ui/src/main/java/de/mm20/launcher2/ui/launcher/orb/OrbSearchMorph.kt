@@ -1,6 +1,8 @@
 package de.mm20.launcher2.ui.launcher.orb
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -11,6 +13,8 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import de.mm20.launcher2.orb.OrbFill
@@ -38,9 +42,84 @@ internal val SearchBarCornerRadius = 24.dp
 
 /** Stroke color shared by the morphing orb and the settled search bar outline. */
 internal fun orbSearchBarStrokeColor(anchor: OrbMorphAnchor): Color = when {
-    anchor.isSleeping -> Color(0xFFAFB0B8)
+    anchor.isSleeping -> Color.White.copy(alpha = 0.7f)
     anchor.fill == OrbFill.Outline -> anchor.rimColor
-    else -> Color(0xFFD9DAE1)
+    else -> Color.White
+}
+
+/**
+ * Miniature Orb picture used as the search bar's leading icon, matching the user's current
+ * [OrbShape] and [OrbFill] with the Orb's paintbrush outline and face.
+ */
+@Composable
+internal fun OrbSearchIcon(
+    anchor: OrbMorphAnchor,
+    modifier: Modifier = Modifier,
+) {
+    val contentColor = LocalContentColor.current
+    val brushBuffers = remember { BrushStrokeBuffers(sampleCount = 64) }
+    val smilePath = remember { Path() }
+
+    Canvas(modifier = modifier.size(24.dp)) {
+        val r = size.minDimension * 0.43f
+        val bodyPath = orbBodyPath(anchor.shape, center, r)
+        val outlineColor = orbSearchBarStrokeColor(anchor)
+        val faceInk: Color
+        if (anchor.fill == OrbFill.Outline || anchor.isSleeping) {
+            drawBrushStroke(
+                path = bodyPath,
+                color = outlineColor,
+                baseWidth = maxOf(r * 0.22f, 2f),
+                buffers = brushBuffers,
+            )
+            faceInk = contentColor
+        } else {
+            drawPath(path = bodyPath, color = Color.White)
+            drawBrushStroke(
+                path = bodyPath,
+                color = Color.White,
+                baseWidth = maxOf(r * 0.14f, 1.5f),
+                buffers = brushBuffers,
+            )
+            faceInk = Color(0xFF17181C)
+        }
+
+        val eyeDx = r * if (anchor.shape == OrbShape.Triangle) 0.28f else 0.36f
+        val eyeY = center.y + r * if (anchor.shape == OrbShape.Triangle) 0.18f else -0.06f
+        val er = r * 0.13f
+
+        if (anchor.isSleeping) {
+            for (s in MorphEyeSigns) {
+                val ex = center.x + s * eyeDx
+                drawLine(
+                    color = faceInk,
+                    start = Offset(ex - er, eyeY),
+                    end = Offset(ex + er, eyeY),
+                    strokeWidth = maxOf(r * 0.11f, 1.2f),
+                    cap = StrokeCap.Round,
+                )
+            }
+        } else {
+            for (s in MorphEyeSigns) {
+                drawCircle(
+                    color = faceInk,
+                    radius = er,
+                    center = Offset(center.x + s * eyeDx, eyeY),
+                )
+            }
+            val mouthY = eyeY + r * if (anchor.shape == OrbShape.Triangle) 0.28f else 0.34f
+            val mouthHalf = r * 0.2f
+            val mouthSag = r * 0.14f
+            smilePath.rewind()
+            smilePath.moveTo(center.x - mouthHalf, mouthY - mouthSag * 0.3f)
+            smilePath.quadraticTo(center.x, mouthY + mouthSag, center.x + mouthHalf, mouthY - mouthSag * 0.3f)
+            drawPath(
+                path = smilePath,
+                color = faceInk,
+                style = Stroke(width = maxOf(r * 0.1f, 1.2f), cap = StrokeCap.Round),
+            )
+        }
+    }
 }
 
 /**

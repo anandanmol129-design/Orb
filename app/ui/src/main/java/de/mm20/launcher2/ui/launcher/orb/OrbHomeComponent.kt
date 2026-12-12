@@ -532,7 +532,7 @@ internal object OrbHomeComponent : ScaffoldComponent() {
             } else {
                 minSide * 0.28f * orbScale
             }
-            val orbRimColor = media.accent ?: if (media.playing) Color.White else Color(0xFF8E9099)
+            val orbRimColor = media.accent ?: Color.White
             val morphAnchor = OrbMorphAnchor(
                 center = center,
                 radius = sphereRadius,

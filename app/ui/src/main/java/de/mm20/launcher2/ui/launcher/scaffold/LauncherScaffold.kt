@@ -107,6 +107,7 @@ import de.mm20.launcher2.ui.ktx.toPixels
 import de.mm20.launcher2.ui.launcher.SharedLauncherActivity
 import de.mm20.launcher2.ui.launcher.orb.OrbHomeComponent
 import de.mm20.launcher2.ui.launcher.orb.OrbMorphAnchor
+import de.mm20.launcher2.ui.launcher.orb.OrbSearchIcon
 import de.mm20.launcher2.ui.launcher.orb.OrbSearchMorphOverlay
 import de.mm20.launcher2.ui.launcher.orb.orbSearchBarStrokeColor
 import de.mm20.launcher2.ui.launcher.wallpaper.WallpaperPointer
@@ -1599,6 +1600,9 @@ internal fun LauncherScaffold(
                                 measuredSearchBarRect = rootRect.translate(-scaffoldRootOffset)
                             }
                         }
+                    } else null,
+                    leadingIcon = if (isOrbHome && orbAnchor != null) {
+                        { OrbSearchIcon(anchor = orbAnchor) }
                     } else null,
                 )
             }

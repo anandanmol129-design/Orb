@@ -56,6 +56,7 @@ fun LauncherSearchBar(
     hideContainer: Boolean = false,
     contentAlpha: Float = 1f,
     onSearchBarBoundsChanged: ((Rect) -> Unit)? = null,
+    leadingIcon: (@Composable () -> Unit)? = null,
 ) {
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -162,6 +163,7 @@ fun LauncherSearchBar(
             hideContainer = hideContainer,
             contentAlpha = contentAlpha,
             onBoundsChanged = onSearchBarBoundsChanged,
+            leadingIcon = leadingIcon,
         )
     }
 }

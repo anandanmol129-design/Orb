@@ -100,7 +100,6 @@ fun ClockWidget(
     val time = LocalTime.current
 
     val orbTheme = LocalOrbTheme.current
-    val effectiveClockStyle = orbTheme.clockStyleOverride ?: clockStyle
 
     val darkColors =
         color == ClockWidgetColors.Auto && LocalPreferDarkContentOverWallpaper.current || color == ClockWidgetColors.Dark
@@ -180,7 +179,7 @@ fun ClockWidget(
                             ) {
                                 Box(
                                     modifier = Modifier.clickable(
-                                        enabled = effectiveClockStyle !is ClockWidgetStyle.Empty,
+                                        enabled = clockStyle !is ClockWidgetStyle.Empty,
                                         indication = null,
                                         interactionSource = remember { MutableInteractionSource() }
                                     ) {
@@ -188,7 +187,7 @@ fun ClockWidget(
                                     }
                                 ) {
                                     ClockFace(
-                                        style = effectiveClockStyle,
+                                        style = clockStyle,
                                         compact = false,
                                         darkColors = darkColors,
                                         width = size.first,
@@ -231,7 +230,7 @@ fun ClockWidget(
                                         }
                                     },
                                 )
-                                if (effectiveClockStyle !is ClockWidgetStyle.Empty) {
+                                if (clockStyle !is ClockWidgetStyle.Empty) {
                                     Box(
                                         modifier = Modifier
                                             .padding(horizontal = 16.dp)
@@ -245,7 +244,7 @@ fun ClockWidget(
                                 }
                                 Box(
                                     modifier = Modifier.padding(top = 8.dp).clickable(
-                                        enabled = effectiveClockStyle !is ClockWidgetStyle.Empty,
+                                        enabled = clockStyle !is ClockWidgetStyle.Empty,
                                         indication = null,
                                         interactionSource = remember { MutableInteractionSource() }
                                     ) {
@@ -253,7 +252,7 @@ fun ClockWidget(
                                     }
                                 ) {
                                     ClockFace(
-                                        style = effectiveClockStyle,
+                                        style = clockStyle,
                                         compact = true,
                                         darkColors = darkColors,
                                         width = size.first,
@@ -299,13 +298,12 @@ fun AodClock(modifier: Modifier = Modifier) {
         viewModel.updateTime(time)
     }
 
-    val effectiveBaseStyle = LocalOrbTheme.current.clockStyleOverride ?: clockStyle
-    val effectiveStyle = if (effectiveBaseStyle is ClockWidgetStyle.Empty) {
+    val effectiveStyle = if (clockStyle is ClockWidgetStyle.Empty) {
         ClockWidgetStyle.Digital1()
     } else {
-        effectiveBaseStyle
+        clockStyle
     }
-    val isCompact = if (effectiveBaseStyle is ClockWidgetStyle.Empty) true else (compact == true)
+    val isCompact = if (clockStyle is ClockWidgetStyle.Empty) true else (compact == true)
 
     Box(
         modifier = modifier

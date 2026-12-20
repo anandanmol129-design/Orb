@@ -36,6 +36,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -53,8 +54,10 @@ import de.mm20.launcher2.ui.launcher.orb.BrushStrokeBuffers
 import de.mm20.launcher2.ui.launcher.orb.SearchBarBrushWidth
 import de.mm20.launcher2.ui.launcher.orb.SearchBarCornerRadius
 import de.mm20.launcher2.ui.launcher.orb.drawThemedRoundRectOutline
+import de.mm20.launcher2.ui.launcher.orb.drawThemedSurfaceOverlay
 import de.mm20.launcher2.ui.layout.BottomReversed
 import de.mm20.launcher2.ui.theme.LocalOrbTheme
+import de.mm20.launcher2.ui.theme.OrbOutlineStyle
 import de.mm20.launcher2.ui.theme.transparency.transparency
 
 @Composable
@@ -150,6 +153,7 @@ fun SearchBar(
 
     val orbTheme = LocalOrbTheme.current
     val brushBuffers = remember { BrushStrokeBuffers() }
+    val surfaceClipPath = remember { Path() }
     val cornerRadiusDp = if (orbTheme.syncEnabled && orbTheme.cardCornerRadiusDp != null) {
         orbTheme.cardCornerRadiusDp.dp
     } else {
@@ -175,15 +179,35 @@ fun SearchBar(
         .let { base ->
             if (orbBrushOutlineColor != null && !hideContainer) {
                 base.drawWithContent {
-                    drawContent()
                     val cornerPx = minOf(size.height * 0.5f, cornerRadiusDp.toPx())
+                    val rect = Rect(0f, 0f, size.width, size.height)
+                    if (orbTheme.syncEnabled && orbTheme.outlineStyle == OrbOutlineStyle.Brutalist) {
+                        val off = 3.dp.toPx()
+                        drawRoundRect(
+                            color = orbTheme.outlineShadowColor,
+                            topLeft = androidx.compose.ui.geometry.Offset(off, off),
+                            size = size,
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(cornerPx, cornerPx),
+                        )
+                    }
+                    if (orbTheme.syncEnabled) {
+                        drawThemedSurfaceOverlay(
+                            rect = rect,
+                            cornerRadius = cornerPx,
+                            surfaceStyle = orbTheme.surfaceStyle,
+                            outlineColor = orbBrushOutlineColor,
+                            accentColor = orbTheme.accentColor,
+                            clipPathBuffer = surfaceClipPath,
+                        )
+                    }
+                    drawContent()
                     val strokeWidthPx = if (orbTheme.syncEnabled) {
                         orbTheme.searchBarStrokeWidthDp.dp.toPx()
                     } else {
                         SearchBarBrushWidth.toPx()
                     }
                     drawThemedRoundRectOutline(
-                        rect = Rect(0f, 0f, size.width, size.height),
+                        rect = rect,
                         cornerRadius = cornerPx,
                         style = orbTheme.outlineStyle,
                         color = orbBrushOutlineColor,

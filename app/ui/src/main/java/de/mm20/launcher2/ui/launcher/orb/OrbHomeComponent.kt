@@ -185,11 +185,11 @@ internal object OrbHomeComponent : ScaffoldComponent() {
         var pointer by remember { mutableStateOf(Offset.Zero) }
         var selected by remember { mutableStateOf(-1) }
         var orbFolder by remember { mutableStateOf<PieItem.Folder?>(null) }
-        var orbFolderSource by remember { mutableStateOf(Offset.Zero) }
+        var orbFolderAngle by remember { mutableStateOf(0.0) }
         var orbFolderSelected by remember { mutableIntStateOf(-1) }
         val pieMenuAlpha by animateFloatAsState(
             targetValue = if (orbFolder == null) 1f else 0f,
-            animationSpec = tween(120),
+            animationSpec = tween(140),
             label = "pieMenuAlpha",
         )
         var center by remember { mutableStateOf(Offset.Zero) }
@@ -521,7 +521,7 @@ internal object OrbHomeComponent : ScaffoldComponent() {
 
         // The gaze follows the finger proportionally: a touch near the middle barely moves the
         // eyes, and they only reach their limit once the finger is out at the slices.
-        val lookAt = if (pieOpen && orbFolder == null && center != Offset.Zero && deadZone > 0f) {
+        val lookAt = if (pieOpen && center != Offset.Zero && deadZone > 0f) {
             val dx = pointer.x - center.x
             val dy = pointer.y - center.y
             val len = hypot(dx, dy).coerceAtLeast(1f)
@@ -545,10 +545,8 @@ internal object OrbHomeComponent : ScaffoldComponent() {
             } else {
                 minSide * 0.28f * orbScale
             }
-            val currentSphereRadius = rememberUpdatedState(sphereRadius)
-            val minFolderIconPx = with(density) { 28.dp.toPx() }
-            val maxFolderIconPx = with(density) { 56.dp.toPx() }
-            val minFolderHitPx = with(density) { 32.dp.toPx() }
+            val baseFolderIconPx = with(density) { 62.dp.toPx() }
+            val minFolderIconPx = with(density) { 44.dp.toPx() }
             val orbRimColor = media.accent ?: if (orbTheme.syncEnabled) orbTheme.outlineColor else Color.White
             val morphAnchor = OrbMorphAnchor(
                 center = center,
@@ -927,7 +925,9 @@ internal object OrbHomeComponent : ScaffoldComponent() {
                             var hoveredFolderId: String? = null
                             var folderDwellJob: Job? = null
                             var activeOrbFolder: PieItem.Folder? = null
-                            var activeOrbFolderSlots: List<OrbFolderSlot> = emptyList()
+                            var activeOrbFolderSlots: List<OrbFolderRingSlot> = emptyList()
+                            var folderDwellOrigin = Offset.Zero
+                            var folderLeftDwellOrigin = false
                             var activeOrbFolderSelected = -1
                             try {
                                 while (true) {
@@ -958,25 +958,23 @@ internal object OrbHomeComponent : ScaffoldComponent() {
                                                     folderDwellJob?.cancel()
                                                     hoveredFolderId = hoveredItem.id
                                                     val sliceAngle = -Math.PI / 2 + selected * (2 * Math.PI / items.size)
-                                                    val slicePos = Offset(
-                                                        center.x + pieRadius * cos(sliceAngle).toFloat(),
-                                                        center.y + pieRadius * sin(sliceAngle).toFloat(),
-                                                    )
                                                     val targetFolder = hoveredItem
                                                     folderDwellJob = scope.launch {
                                                         delay(FOLDER_DWELL_MS)
-                                                        val r = currentSphereRadius.value
                                                         activeOrbFolder = targetFolder
-                                                        activeOrbFolderSlots = orbFolderSlots(
+                                                        activeOrbFolderSlots = orbFolderRingSlots(
                                                             count = targetFolder.children.size,
+                                                            folderAngleRad = sliceAngle,
                                                             center = center,
-                                                            orbRadius = r,
-                                                            minIconPx = minFolderIconPx,
-                                                            maxIconPx = maxFolderIconPx,
+                                                            ringRadiusPx = pieRadius,
+                                                            baseDiameterPx = baseFolderIconPx,
+                                                            minDiameterPx = minFolderIconPx,
                                                         )
+                                                        folderDwellOrigin = pointer
+                                                        folderLeftDwellOrigin = false
                                                         activeOrbFolderSelected = -1
                                                         orbFolder = targetFolder
-                                                        orbFolderSource = slicePos
+                                                        orbFolderAngle = sliceAngle
                                                         orbFolderSelected = -1
                                                         selected = -1
                                                         mediaSelected = null
@@ -989,13 +987,24 @@ internal object OrbHomeComponent : ScaffoldComponent() {
                                                 hoveredFolderId = null
                                             }
                                         } else {
-                                            val hit = orbFolderHitTest(
-                                                pointer = pointer,
-                                                center = center,
-                                                orbRadius = currentSphereRadius.value,
-                                                slots = activeOrbFolderSlots,
-                                                minHitRadiusPx = minFolderHitPx,
-                                            )
+                                            if (!folderLeftDwellOrigin) {
+                                                val movedAway = (pointer - folderDwellOrigin).getDistance() >
+                                                    viewConfiguration.touchSlop * 1.25f
+                                                val enteredDeadZone = (pointer - center).getDistance() < deadZone
+                                                if (movedAway || enteredDeadZone) {
+                                                    folderLeftDwellOrigin = true
+                                                }
+                                            }
+                                            val hit = if (folderLeftDwellOrigin) {
+                                                orbFolderRingHitTest(
+                                                    pointer = pointer,
+                                                    center = center,
+                                                    deadZonePx = deadZone,
+                                                    slots = activeOrbFolderSlots,
+                                                )
+                                            } else {
+                                                -1
+                                            }
                                             if (hit != activeOrbFolderSelected && hit >= 0) {
                                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             }
@@ -1111,7 +1120,7 @@ internal object OrbHomeComponent : ScaffoldComponent() {
                     pressed = orbPressed,
                     pokeCount = pokeCount,
                     greetCount = greetCount,
-                    suppressFace = orbFolder != null,
+                    suppressFace = false,
                     attention = {
                         // Direction to the watched finger, at full deflection once it is a few
                         // orb-widths away.
@@ -1164,13 +1173,11 @@ internal object OrbHomeComponent : ScaffoldComponent() {
                     }
                     val activeFolder = orbFolder
                     if (activeFolder != null) {
-                        OrbFolderInOrb(
+                        OrbFolderRing(
                             folder = activeFolder,
-                            sourceCenter = orbFolderSource,
-                            orbCenter = center,
-                            orbRadius = sphereRadius,
-                            orbShape = orbShape,
-                            orbFill = effectiveOrbFill,
+                            folderAngleRad = orbFolderAngle,
+                            center = center,
+                            ringRadiusPx = pieRadius,
                             selectedIndex = orbFolderSelected,
                             modifier = Modifier.fillMaxSize(),
                         )

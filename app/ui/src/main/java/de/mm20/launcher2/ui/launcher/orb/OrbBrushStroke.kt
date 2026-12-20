@@ -14,11 +14,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.dp
 import de.mm20.launcher2.orb.OrbFill
 import de.mm20.launcher2.ui.theme.OrbOutlineStyle
+import de.mm20.launcher2.ui.theme.OrbSurfaceStyle
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -282,34 +284,15 @@ internal fun DrawScope.drawThemedOutline(
                 alpha = alpha,
                 style = Stroke(width = baseWidth, cap = StrokeCap.Square, join = StrokeJoin.Miter),
             )
-            val bounds = path.getBounds()
-            val minDim = minOf(bounds.width, bounds.height)
-            if (minDim > baseWidth * 4f) {
-                val insetScale = ((minDim - baseWidth * 4.5f) / minDim.coerceAtLeast(1f))
-                    .coerceIn(0.78f, 0.96f)
-                scale(insetScale, insetScale, pivot = bounds.center) {
-                    drawPath(
-                        path = path,
-                        color = color,
-                        alpha = alpha * 0.55f,
-                        style = Stroke(
-                            width = maxOf(baseWidth * 0.55f, 1f),
-                            pathEffect = PathEffect.dashPathEffect(
-                                floatArrayOf(baseWidth * 3.5f, baseWidth * 2.5f)
-                            ),
-                        ),
-                    )
-                }
-            }
         }
 
         OrbOutlineStyle.NeonGlow -> {
             drawPath(
                 path = path,
                 color = color,
-                alpha = alpha * 0.14f,
+                alpha = alpha * 0.16f,
                 style = Stroke(
-                    width = baseWidth * 4.6f,
+                    width = baseWidth * 2.8f,
                     cap = StrokeCap.Round,
                     join = StrokeJoin.Round,
                 ),
@@ -317,9 +300,9 @@ internal fun DrawScope.drawThemedOutline(
             drawPath(
                 path = path,
                 color = color,
-                alpha = alpha * 0.30f,
+                alpha = alpha * 0.32f,
                 style = Stroke(
-                    width = baseWidth * 2.4f,
+                    width = baseWidth * 1.7f,
                     cap = StrokeCap.Round,
                     join = StrokeJoin.Round,
                 ),
@@ -337,26 +320,31 @@ internal fun DrawScope.drawThemedOutline(
         }
 
         OrbOutlineStyle.Chalk -> {
-            drawBrushStroke(
+            drawPath(
                 path = path,
                 color = color,
-                baseWidth = baseWidth * 0.85f,
-                buffers = buffers,
-                alpha = alpha * 0.92f,
+                alpha = alpha * 0.85f,
+                style = Stroke(
+                    width = baseWidth,
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                ),
             )
-            translate(left = baseWidth * 0.45f, top = -baseWidth * 0.35f) {
+            translate(left = 0.8f, top = -0.6f) {
                 drawPath(
                     path = path,
                     color = color,
-                    alpha = alpha * 0.42f,
+                    alpha = alpha * 0.35f,
                     style = Stroke(
-                        width = maxOf(baseWidth * 0.45f, 1.1f),
+                        width = maxOf(baseWidth * 0.55f, 1.0f),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
                         pathEffect = PathEffect.dashPathEffect(
                             floatArrayOf(
-                                baseWidth * 5f,
-                                baseWidth * 1.4f,
-                                baseWidth * 2.5f,
-                                baseWidth * 1.2f,
+                                baseWidth * 7f,
+                                baseWidth * 2.2f,
+                                baseWidth * 4f,
+                                baseWidth * 1.8f,
                             )
                         ),
                     ),
@@ -365,15 +353,6 @@ internal fun DrawScope.drawThemedOutline(
         }
 
         OrbOutlineStyle.Brutalist -> {
-            val off = maxOf(baseWidth * 1.15f, 3f)
-            translate(left = off, top = off) {
-                drawPath(
-                    path = path,
-                    color = shadowColor,
-                    alpha = alpha * 0.85f,
-                    style = Stroke(width = baseWidth, cap = StrokeCap.Square, join = StrokeJoin.Miter),
-                )
-            }
             drawPath(
                 path = path,
                 color = color,
@@ -387,8 +366,8 @@ internal fun DrawScope.drawThemedOutline(
             val rimBrush = Brush.linearGradient(
                 colors = listOf(
                     color.copy(alpha = 0.85f * alpha),
-                    color.copy(alpha = 0.22f * alpha),
-                    color.copy(alpha = 0.55f * alpha),
+                    color.copy(alpha = 0.16f * alpha),
+                    color.copy(alpha = 0.45f * alpha),
                 ),
                 start = bounds.topLeft,
                 end = bounds.bottomRight,
@@ -403,7 +382,8 @@ internal fun DrawScope.drawThemedOutline(
 }
 
 /**
- * Draws a rounded-rectangle perimeter using the active theme's [OrbOutlineStyle].
+ * Draws a rounded-rectangle perimeter strictly inset inside [rect] using the active theme's
+ * [OrbOutlineStyle], with crisp architectural corner ticks for [OrbOutlineStyle.Technical].
  */
 internal fun DrawScope.drawThemedRoundRectOutline(
     rect: Rect,
@@ -416,9 +396,22 @@ internal fun DrawScope.drawThemedRoundRectOutline(
     shadowColor: Color = Color.Black,
 ) {
     if (rect.width <= 0f || rect.height <= 0f || baseWidth <= 0f || alpha <= 0.001f) return
+    val inset = when (style) {
+        OrbOutlineStyle.NeonGlow -> baseWidth * 1.15f
+        OrbOutlineStyle.Brush -> baseWidth * 0.72f
+        else -> baseWidth * 0.5f
+    }.coerceAtMost(minOf(rect.width, rect.height) * 0.25f)
+    val insetRect = Rect(
+        left = rect.left + inset,
+        top = rect.top + inset,
+        right = rect.right - inset,
+        bottom = rect.bottom - inset,
+    )
+    val insetCorner = (cornerRadius - inset).coerceAtLeast(0f)
+
     buffers.fillPath.rewind()
     buffers.fillPath.addRoundRect(
-        RoundRect(rect, CornerRadius(cornerRadius, cornerRadius))
+        RoundRect(insetRect, CornerRadius(insetCorner, insetCorner))
     )
     drawThemedOutline(
         path = buffers.fillPath,
@@ -429,6 +422,172 @@ internal fun DrawScope.drawThemedRoundRectOutline(
         alpha = alpha,
         shadowColor = shadowColor,
     )
+
+    if (style == OrbOutlineStyle.Technical && minOf(insetRect.width, insetRect.height) > 20f) {
+        val innerOff = maxOf(baseWidth * 2.2f, 3.dp.toPx())
+        if (insetRect.width > innerOff * 3f && insetRect.height > innerOff * 3f) {
+            val innerRect = Rect(
+                left = insetRect.left + innerOff,
+                top = insetRect.top + innerOff,
+                right = insetRect.right - innerOff,
+                bottom = insetRect.bottom - innerOff,
+            )
+            val innerCorner = (insetCorner - innerOff).coerceAtLeast(0f)
+            buffers.strokePath.rewind()
+            buffers.strokePath.addRoundRect(
+                RoundRect(innerRect, CornerRadius(innerCorner, innerCorner))
+            )
+            drawPath(
+                path = buffers.strokePath,
+                color = color,
+                alpha = alpha * 0.28f,
+                style = Stroke(width = maxOf(0.75.dp.toPx(), 1f)),
+            )
+
+            // L-shaped architectural corner registration ticks.
+            val tickPad = 3.dp.toPx()
+            val arm = minOf(6.dp.toPx(), minOf(rect.width, rect.height) * 0.22f)
+            val tickStroke = maxOf(baseWidth * 0.9f, 1.2f)
+            val tickColor = color.copy(alpha = alpha * 0.78f)
+            val tl = Offset(rect.left + tickPad, rect.top + tickPad)
+            val tr = Offset(rect.right - tickPad, rect.top + tickPad)
+            val bl = Offset(rect.left + tickPad, rect.bottom - tickPad)
+            val br = Offset(rect.right - tickPad, rect.bottom - tickPad)
+            drawLine(tickColor, tl, tl + Offset(arm, 0f), strokeWidth = tickStroke)
+            drawLine(tickColor, tl, tl + Offset(0f, arm), strokeWidth = tickStroke)
+            drawLine(tickColor, tr, tr + Offset(-arm, 0f), strokeWidth = tickStroke)
+            drawLine(tickColor, tr, tr + Offset(0f, arm), strokeWidth = tickStroke)
+            drawLine(tickColor, bl, bl + Offset(arm, 0f), strokeWidth = tickStroke)
+            drawLine(tickColor, bl, bl + Offset(0f, -arm), strokeWidth = tickStroke)
+            drawLine(tickColor, br, br + Offset(-arm, 0f), strokeWidth = tickStroke)
+            drawLine(tickColor, br, br + Offset(0f, -arm), strokeWidth = tickStroke)
+        }
+    }
+}
+
+/**
+ * Draws the theme's signature texture/sheen clipped cleanly inside a rounded-rect surface.
+ */
+internal fun DrawScope.drawThemedSurfaceOverlay(
+    rect: Rect,
+    cornerRadius: Float,
+    surfaceStyle: OrbSurfaceStyle,
+    outlineColor: Color,
+    accentColor: Color,
+    clipPathBuffer: Path,
+) {
+    if (rect.width <= 0f || rect.height <= 0f || surfaceStyle == OrbSurfaceStyle.Standard || surfaceStyle == OrbSurfaceStyle.BrutalistPaper) {
+        return
+    }
+    clipPathBuffer.rewind()
+    clipPathBuffer.addRoundRect(
+        RoundRect(rect, CornerRadius(cornerRadius, cornerRadius))
+    )
+    clipPath(clipPathBuffer) {
+        when (surfaceStyle) {
+            OrbSurfaceStyle.WashiInk -> {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.08f),
+                        ),
+                        center = rect.center,
+                        radius = maxOf(rect.width, rect.height) * 0.72f,
+                    ),
+                    topLeft = rect.topLeft,
+                    size = rect.size,
+                )
+                // Tiny vermilion seal accent mark near top-end corner.
+                val sealW = 3.dp.toPx()
+                val sealH = minOf(10.dp.toPx(), rect.height * 0.34f)
+                drawRoundRect(
+                    color = accentColor.copy(alpha = 0.85f),
+                    topLeft = Offset(rect.right - sealW - 8.dp.toPx(), rect.top + 8.dp.toPx()),
+                    size = androidx.compose.ui.geometry.Size(sealW, sealH),
+                    cornerRadius = CornerRadius(sealW * 0.5f, sealW * 0.5f),
+                )
+            }
+
+            OrbSurfaceStyle.BlueprintGrid -> {
+                val step = 16.dp.toPx()
+                val gridColor = outlineColor.copy(alpha = 0.09f)
+                val gridW = maxOf(0.75.dp.toPx(), 1f)
+                var x = rect.left + step
+                while (x < rect.right) {
+                    drawLine(gridColor, Offset(x, rect.top), Offset(x, rect.bottom), strokeWidth = gridW)
+                    x += step
+                }
+                var y = rect.top + step
+                while (y < rect.bottom) {
+                    drawLine(gridColor, Offset(rect.left, y), Offset(rect.right, y), strokeWidth = gridW)
+                    y += step
+                }
+            }
+
+            OrbSurfaceStyle.CrtScanlines -> {
+                val step = 3.dp.toPx()
+                val lineColor = Color.Black.copy(alpha = 0.22f)
+                var y = rect.top + step
+                while (y < rect.bottom) {
+                    drawLine(lineColor, Offset(rect.left, y), Offset(rect.right, y), strokeWidth = 1f)
+                    y += step
+                }
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            outlineColor.copy(alpha = 0.08f),
+                        ),
+                        center = rect.center,
+                        radius = maxOf(rect.width, rect.height) * 0.72f,
+                    ),
+                    topLeft = rect.topLeft,
+                    size = rect.size,
+                )
+            }
+
+            OrbSurfaceStyle.ChalkBoard -> {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.045f),
+                            Color.Black.copy(alpha = 0.12f),
+                        ),
+                        center = rect.center,
+                        radius = maxOf(rect.width, rect.height) * 0.75f,
+                    ),
+                    topLeft = rect.topLeft,
+                    size = rect.size,
+                )
+            }
+
+            OrbSurfaceStyle.FrostedGlass -> {
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.22f),
+                            Color.White.copy(alpha = 0.04f),
+                            Color.White.copy(alpha = 0.12f),
+                        ),
+                        start = rect.topLeft,
+                        end = rect.bottomRight,
+                    ),
+                    topLeft = rect.topLeft,
+                    size = rect.size,
+                )
+                drawLine(
+                    color = Color.White.copy(alpha = 0.42f),
+                    start = Offset(rect.left + cornerRadius * 0.6f, rect.top + 1f),
+                    end = Offset(rect.right - cornerRadius * 0.6f, rect.top + 1f),
+                    strokeWidth = maxOf(1.dp.toPx(), 1f),
+                )
+            }
+
+            OrbSurfaceStyle.Standard,
+            OrbSurfaceStyle.BrutalistPaper -> {}
+        }
+    }
 }
 
 /**

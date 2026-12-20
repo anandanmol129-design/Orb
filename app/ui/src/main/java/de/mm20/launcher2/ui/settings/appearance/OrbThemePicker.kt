@@ -26,10 +26,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,13 +43,15 @@ import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.launcher.orb.BrushStrokeBuffers
 import de.mm20.launcher2.ui.launcher.orb.drawThemedOutline
 import de.mm20.launcher2.ui.launcher.orb.drawThemedRoundRectOutline
+import de.mm20.launcher2.ui.launcher.orb.drawThemedSurfaceOverlay
 import de.mm20.launcher2.ui.locals.LocalDarkTheme
+import de.mm20.launcher2.ui.theme.OrbOutlineStyle
 import de.mm20.launcher2.ui.theme.OrbThemeSpec
 import de.mm20.launcher2.ui.theme.orbThemeSpecFor
 
 /**
  * Horizontal gallery of all synced Orb themes with live mini previews showing each theme's
- * outline style, orb, search bar, font, and clock sample.
+ * palette, surface treatment, outline style, orb, search bar, font, and clock color.
  */
 @Composable
 fun OrbThemePickerRow(
@@ -80,9 +84,10 @@ private fun OrbThemePreviewCard(
     onClick: () -> Unit,
 ) {
     val cardBg = spec.widgetSurfaceColor ?: MaterialTheme.colorScheme.surfaceContainerHigh
-    val cornerDp = (spec.cardCornerRadiusDp ?: 14f).dp
+    val cornerDp = (spec.cardCornerRadiusDp ?: 14f).dp.coerceAtMost(14.dp)
     val buffers = remember { BrushStrokeBuffers(sampleCount = 64) }
     val orbPath = remember { Path() }
+    val surfaceClipPath = remember { Path() }
     val borderColor = if (selected) {
         MaterialTheme.colorScheme.primary
     } else {
@@ -96,7 +101,7 @@ private fun OrbThemePreviewCard(
 
     Column(
         modifier = Modifier
-            .width(124.dp)
+            .width(128.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .border(if (selected) 2.dp else 1.dp, borderColor, RoundedCornerShape(16.dp))
@@ -106,25 +111,25 @@ private fun OrbThemePreviewCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(78.dp)
-                .clip(cornerDp.let { RoundedCornerShape(it.coerceAtMost(14.dp)) })
+                .height(82.dp)
+                .clip(RoundedCornerShape(cornerDp))
                 .background(cardBg),
         ) {
-            Text(
-                text = "12:34",
-                color = textColor,
-                fontSize = 13.sp,
-                fontWeight = if (spec.boldDisplayFont) FontWeight.ExtraBold else FontWeight.SemiBold,
-                fontFamily = spec.fontFamily,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 6.dp),
-            )
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(78.dp),
+                    .height(82.dp),
             ) {
+                val rect = Rect(0f, 0f, size.width, size.height)
+                drawThemedSurfaceOverlay(
+                    rect = rect,
+                    cornerRadius = cornerDp.toPx(),
+                    surfaceStyle = spec.surfaceStyle,
+                    outlineColor = spec.outlineColor,
+                    accentColor = spec.accentColor,
+                    clipPathBuffer = surfaceClipPath,
+                )
+
                 val orbR = 13.dp.toPx()
                 val orbCenter = Offset(size.width * 0.5f, size.height * 0.52f)
                 orbPath.rewind()
@@ -136,6 +141,12 @@ private fun OrbThemePreviewCard(
                         orbCenter.y + orbR,
                     )
                 )
+                if (spec.outlineStyle == OrbOutlineStyle.Brutalist) {
+                    val off = 2.dp.toPx()
+                    translate(left = off, top = off) {
+                        drawPath(path = orbPath, color = spec.outlineShadowColor)
+                    }
+                }
                 if (spec.orbFillOverride != OrbFill.Outline) {
                     drawPath(
                         path = orbPath,
@@ -146,7 +157,7 @@ private fun OrbThemePreviewCard(
                     path = orbPath,
                     style = spec.outlineStyle,
                     color = spec.outlineColor,
-                    baseWidth = 2.dp.toPx(),
+                    baseWidth = if (spec.outlineStyle == OrbOutlineStyle.Brush) 2.dp.toPx() else 1.4.dp.toPx(),
                     buffers = buffers,
                     shadowColor = spec.outlineShadowColor,
                 )
@@ -156,16 +167,35 @@ private fun OrbThemePreviewCard(
                 val barLeft = (size.width - barW) * 0.5f
                 val barTop = size.height - barH - 6.dp.toPx()
                 val barCorner = minOf(barH * 0.5f, (spec.cardCornerRadiusDp ?: 12f).dp.toPx())
+                if (spec.outlineStyle == OrbOutlineStyle.Brutalist) {
+                    val off = 2.dp.toPx()
+                    drawRoundRect(
+                        color = spec.outlineShadowColor,
+                        topLeft = Offset(barLeft + off, barTop + off),
+                        size = androidx.compose.ui.geometry.Size(barW, barH),
+                        cornerRadius = CornerRadius(barCorner, barCorner),
+                    )
+                }
                 drawThemedRoundRectOutline(
                     rect = Rect(barLeft, barTop, barLeft + barW, barTop + barH),
                     cornerRadius = barCorner,
                     style = spec.outlineStyle,
                     color = spec.outlineColor,
-                    baseWidth = 1.6.dp.toPx(),
+                    baseWidth = 1.25.dp.toPx(),
                     buffers = buffers,
                     shadowColor = spec.outlineShadowColor,
                 )
             }
+            Text(
+                text = "12:34",
+                color = textColor,
+                fontSize = 13.sp,
+                fontWeight = if (spec.boldDisplayFont) FontWeight.ExtraBold else FontWeight.SemiBold,
+                fontFamily = spec.fontFamily,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 6.dp),
+            )
             if (selected) {
                 Box(
                     modifier = Modifier

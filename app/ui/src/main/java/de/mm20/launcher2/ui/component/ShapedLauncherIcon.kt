@@ -12,6 +12,7 @@ import android.icu.number.NumberFormatter
 import android.icu.text.NumberFormat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -36,23 +37,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.toRect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path as ComposePath
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shader
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toAndroidRect
 import androidx.compose.ui.graphics.toArgb
@@ -86,6 +95,7 @@ import de.mm20.launcher2.ui.locals.LocalDarkTheme
 import de.mm20.launcher2.ui.locals.LocalGridSettings
 import de.mm20.launcher2.ui.modifier.scale
 import de.mm20.launcher2.ui.theme.LocalOrbTheme
+import de.mm20.launcher2.ui.theme.OrbOutlineStyle
 import palettes.TonalPalette
 import java.time.Instant
 import java.time.ZoneId
@@ -140,22 +150,43 @@ fun ShapedLauncherIcon(
         }
     }
 
+    val orbTheme = LocalOrbTheme.current
+    val useThemeFrame = orbTheme.syncEnabled && orbTheme.iconStrokeWidthDp > 0f
+    val isBrutalist = useThemeFrame && orbTheme.outlineStyle == OrbOutlineStyle.Brutalist
+    val shadowOffsetDp = if (isBrutalist) 2.5.dp else 0.dp
+    val isTransparentLegacy = currentIcon?.backgroundLayer is TransparentLayer
+    val usePlate = useThemeFrame && isTransparentLegacy && orbTheme.iconPlateColor != null
+
     Box(
         modifier = modifier
             .size(size)
     ) {
+        if (isBrutalist) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = shadowOffsetDp, top = shadowOffsetDp)
+            ) {
+                val shadowOutline = shape.createOutline(this.size, layoutDirection, this)
+                drawOutline(shadowOutline, color = orbTheme.outlineShadowColor)
+            }
+        }
         Box(
             modifier = Modifier
-                .fillMaxSize(),
+                .fillMaxSize()
+                .padding(end = shadowOffsetDp, bottom = shadowOffsetDp)
+                .then(if (useThemeFrame) Modifier.clip(shape) else Modifier)
+                .then(if (usePlate) Modifier.background(orbTheme.iconPlateColor!!) else Modifier),
             contentAlignment = Alignment.Center
         ) {
             val bmp = currentBitmap
             val ic = currentIcon
             if (bmp != null && ic != null) {
+                val contentScale = if (usePlate) (size - 8.dp).coerceAtLeast(16.dp) / defaultIconSize else size / defaultIconSize
                 Canvas(
                     modifier = Modifier
                         .requiredSize(defaultIconSize)
-                        .scale(size / defaultIconSize, TransformOrigin.Center)
+                        .scale(contentScale, TransformOrigin.Center)
                 ) {
                     val brush = BitmapShaderBrush(bmp)
                     if (ic.backgroundLayer is TransparentLayer) {
@@ -233,7 +264,11 @@ fun ShapedLauncherIcon(
                     else -> {}
                 }
             } else {
-                val color = MaterialTheme.colorScheme.secondaryContainer
+                val color = if (useThemeFrame && orbTheme.iconPlateColor != null) {
+                    orbTheme.iconPlateColor
+                } else {
+                    MaterialTheme.colorScheme.secondaryContainer
+                }
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
@@ -243,27 +278,136 @@ fun ShapedLauncherIcon(
                     drawOutline(outline, color)
                 }
             }
-        }
-        val orbTheme = LocalOrbTheme.current
-        if (orbTheme.syncEnabled && orbTheme.iconStrokeWidthDp > 0f) {
-            val iconBrushBuffers = remember { BrushStrokeBuffers(sampleCount = 48) }
-            val iconOutlinePath = remember { ComposePath() }
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val outline = shape.createOutline(this.size, layoutDirection, this)
-                iconOutlinePath.rewind()
-                when (outline) {
-                    is Outline.Rectangle -> iconOutlinePath.addRect(outline.rect)
-                    is Outline.Rounded -> iconOutlinePath.addRoundRect(outline.roundRect)
-                    is Outline.Generic -> iconOutlinePath.addPath(outline.path)
+            if (useThemeFrame) {
+                val iconOutlinePath = remember { ComposePath() }
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val strokePx = orbTheme.iconStrokeWidthDp.dp.toPx()
+                    if (orbTheme.outlineStyle == OrbOutlineStyle.SpecularGlass) {
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.14f),
+                                    Color.Transparent,
+                                ),
+                                startY = 0f,
+                                endY = this.size.height * 0.55f,
+                            )
+                        )
+                    }
+                    val insetPx = when (orbTheme.outlineStyle) {
+                        OrbOutlineStyle.NeonGlow -> strokePx * 0.9f
+                        else -> strokePx * 0.5f + 0.5f
+                    }.coerceAtMost(minOf(this.size.width, this.size.height) * 0.2f)
+
+                    val outline = shape.createOutline(this.size, layoutDirection, this)
+                    iconOutlinePath.rewind()
+                    var useUniformScale = false
+                    when (outline) {
+                        is Outline.Rectangle -> {
+                            iconOutlinePath.addRect(
+                                Rect(
+                                    left = insetPx,
+                                    top = insetPx,
+                                    right = this.size.width - insetPx,
+                                    bottom = this.size.height - insetPx,
+                                )
+                            )
+                        }
+                        is Outline.Rounded -> {
+                            val r = outline.roundRect
+                            fun shrinkCorner(cr: CornerRadius): CornerRadius = CornerRadius(
+                                (cr.x - insetPx).coerceAtLeast(0f),
+                                (cr.y - insetPx).coerceAtLeast(0f),
+                            )
+                            iconOutlinePath.addRoundRect(
+                                RoundRect(
+                                    left = r.left + insetPx,
+                                    top = r.top + insetPx,
+                                    right = r.right - insetPx,
+                                    bottom = r.bottom - insetPx,
+                                    topLeftCornerRadius = shrinkCorner(r.topLeftCornerRadius),
+                                    topRightCornerRadius = shrinkCorner(r.topRightCornerRadius),
+                                    bottomRightCornerRadius = shrinkCorner(r.bottomRightCornerRadius),
+                                    bottomLeftCornerRadius = shrinkCorner(r.bottomLeftCornerRadius),
+                                )
+                            )
+                        }
+                        is Outline.Generic -> {
+                            iconOutlinePath.addPath(outline.path)
+                            useUniformScale = true
+                        }
+                    }
+
+                    fun drawFrame() {
+                        when (orbTheme.outlineStyle) {
+                            OrbOutlineStyle.NeonGlow -> {
+                                drawPath(
+                                    path = iconOutlinePath,
+                                    color = orbTheme.outlineColor,
+                                    alpha = 0.25f,
+                                    style = Stroke(width = strokePx * 1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                                )
+                                drawPath(
+                                    path = iconOutlinePath,
+                                    color = lerp(orbTheme.outlineColor, Color.White, 0.35f),
+                                    style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                                )
+                            }
+                            OrbOutlineStyle.SpecularGlass -> {
+                                drawPath(
+                                    path = iconOutlinePath,
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = 0.85f),
+                                            Color.White.copy(alpha = 0.16f),
+                                            Color.White.copy(alpha = 0.45f),
+                                        ),
+                                        start = Offset.Zero,
+                                        end = Offset(this.size.width, this.size.height),
+                                    ),
+                                    style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                                )
+                            }
+                            OrbOutlineStyle.Chalk -> {
+                                drawPath(
+                                    path = iconOutlinePath,
+                                    color = orbTheme.outlineColor.copy(alpha = 0.82f),
+                                    style = Stroke(
+                                        width = strokePx,
+                                        cap = StrokeCap.Round,
+                                        join = StrokeJoin.Round,
+                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(strokePx * 6f, strokePx * 1.6f)),
+                                    ),
+                                )
+                            }
+                            OrbOutlineStyle.Technical,
+                            OrbOutlineStyle.Brutalist -> {
+                                drawPath(
+                                    path = iconOutlinePath,
+                                    color = orbTheme.outlineColor,
+                                    style = Stroke(width = strokePx, cap = StrokeCap.Square, join = StrokeJoin.Miter),
+                                )
+                            }
+                            OrbOutlineStyle.Brush -> {
+                                drawPath(
+                                    path = iconOutlinePath,
+                                    color = orbTheme.outlineColor.copy(alpha = 0.88f),
+                                    style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                                )
+                            }
+                        }
+                    }
+
+                    if (useUniformScale) {
+                        val sx = ((this.size.width - insetPx * 2f) / this.size.width.coerceAtLeast(1f)).coerceIn(0.6f, 1f)
+                        val sy = ((this.size.height - insetPx * 2f) / this.size.height.coerceAtLeast(1f)).coerceIn(0.6f, 1f)
+                        scale(sx, sy, pivot = center) {
+                            drawFrame()
+                        }
+                    } else {
+                        drawFrame()
+                    }
                 }
-                drawThemedOutline(
-                    path = iconOutlinePath,
-                    style = orbTheme.outlineStyle,
-                    color = orbTheme.outlineColor,
-                    baseWidth = orbTheme.iconStrokeWidthDp.dp.toPx(),
-                    buffers = iconBrushBuffers,
-                    shadowColor = orbTheme.outlineShadowColor,
-                )
             }
         }
         val _badge = badge()

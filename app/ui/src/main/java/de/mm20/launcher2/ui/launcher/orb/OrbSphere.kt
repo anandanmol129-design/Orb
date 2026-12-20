@@ -45,9 +45,13 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.unit.dp
 import de.mm20.launcher2.orb.OrbFill
 import de.mm20.launcher2.orb.OrbShape
 import de.mm20.launcher2.ui.theme.LocalOrbTheme
+import de.mm20.launcher2.ui.theme.OrbOutlineStyle
+import de.mm20.launcher2.ui.theme.OrbSurfaceStyle
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -703,23 +707,123 @@ fun OrbSphere(
                         )
                     }
                     fill == OrbFill.Outline -> {
-                        // Hollow body: themed outline stroke so the wallpaper shows through the centre.
+                        // Theme-specific translucent body details clipped inside the orb silhouette.
+                        if (orbTheme.syncEnabled) {
+                            when (orbTheme.surfaceStyle) {
+                                OrbSurfaceStyle.BlueprintGrid -> {
+                                    clipPath(bodyPath) {
+                                        drawPath(
+                                            path = bodyPath,
+                                            color = Color(0xFF0A1D33).copy(alpha = 0.56f),
+                                        )
+                                        val tickLen = r * 0.14f
+                                        val tickW = maxOf(r * 0.012f, 1.2f)
+                                        val tickColor = rim.copy(alpha = 0.42f)
+                                        drawLine(tickColor, Offset(body.x, body.y - r), Offset(body.x, body.y - r + tickLen), strokeWidth = tickW)
+                                        drawLine(tickColor, Offset(body.x, body.y + r), Offset(body.x, body.y + r - tickLen), strokeWidth = tickW)
+                                        drawLine(tickColor, Offset(body.x - r, body.y), Offset(body.x - r + tickLen, body.y), strokeWidth = tickW)
+                                        drawLine(tickColor, Offset(body.x + r, body.y), Offset(body.x + r - tickLen, body.y), strokeWidth = tickW)
+                                    }
+                                }
+                                OrbSurfaceStyle.CrtScanlines -> {
+                                    clipPath(bodyPath) {
+                                        drawPath(
+                                            path = bodyPath,
+                                            color = Color(0xFF060E07).copy(alpha = 0.78f),
+                                        )
+                                        val step = maxOf(3.dp.toPx(), 4f)
+                                        var y = body.y - r
+                                        while (y < body.y + r) {
+                                            drawLine(
+                                                color = Color.Black.copy(alpha = 0.30f),
+                                                start = Offset(body.x - r, y),
+                                                end = Offset(body.x + r, y),
+                                                strokeWidth = 1f,
+                                            )
+                                            y += step
+                                        }
+                                    }
+                                }
+                                OrbSurfaceStyle.ChalkBoard -> {
+                                    drawPath(
+                                        path = bodyPath,
+                                        color = Color(0xFF1E232A).copy(alpha = 0.65f),
+                                    )
+                                }
+                                OrbSurfaceStyle.FrostedGlass -> {
+                                    clipPath(bodyPath) {
+                                        drawPath(
+                                            path = bodyPath,
+                                            brush = Brush.linearGradient(
+                                                colors = listOf(
+                                                    Color.White.copy(alpha = 0.26f),
+                                                    Color.White.copy(alpha = 0.06f),
+                                                    Color.White.copy(alpha = 0.16f),
+                                                ),
+                                                start = body + Offset(-r, -r),
+                                                end = body + Offset(r, r),
+                                            ),
+                                        )
+                                        drawOval(
+                                            brush = Brush.radialGradient(
+                                                colors = listOf(
+                                                    Color.White.copy(alpha = 0.34f),
+                                                    Color.Transparent,
+                                                ),
+                                                center = body + Offset(-r * 0.34f, -r * 0.38f),
+                                                radius = r * 0.55f,
+                                            ),
+                                            topLeft = body + Offset(-r * 0.72f, -r * 0.74f),
+                                            size = Size(r * 0.9f, r * 0.6f),
+                                        )
+                                    }
+                                }
+                                else -> {}
+                            }
+                        }
+                        val outlineStrokeW = if (orbTheme.syncEnabled && orbTheme.outlineStyle != OrbOutlineStyle.Brush) {
+                            maxOf(r * 0.032f, 2.2.dp.toPx())
+                        } else {
+                            orbBrushStrokeWidth(r, fill, isSleep = false)
+                        }
                         drawThemedOutline(
                             path = bodyPath,
                             style = orbTheme.outlineStyle,
                             color = rim,
-                            baseWidth = orbBrushStrokeWidth(r, fill, isSleep = false),
+                            baseWidth = outlineStrokeW,
                             buffers = brushBuffers,
                             shadowColor = orbTheme.outlineShadowColor,
                         )
                     }
                     else -> {
-                        // Matte white (or theme-tinted) body with the faintest top-left shading for volume.
+                        if (orbTheme.syncEnabled && orbTheme.outlineStyle == OrbOutlineStyle.Brutalist) {
+                            val off = 4.dp.toPx()
+                            translate(left = off, top = off) {
+                                drawPath(
+                                    path = bodyPath,
+                                    color = orbTheme.outlineShadowColor,
+                                )
+                            }
+                        }
+                        // Matte white (or theme-tinted) body with soft volume shading.
                         if (orbTheme.syncEnabled && orbTheme.orbBodyColor != null) {
                             drawPath(
                                 path = bodyPath,
                                 color = orbTheme.orbBodyColor,
                             )
+                            if (orbTheme.surfaceStyle == OrbSurfaceStyle.WashiInk) {
+                                clipPath(bodyPath) {
+                                    drawCircle(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.07f)),
+                                            center = body + Offset(-r * 0.2f, -r * 0.25f),
+                                            radius = r * 1.45f,
+                                        ),
+                                        radius = r * 1.2f,
+                                        center = body,
+                                    )
+                                }
+                            }
                         } else {
                             drawPath(
                                 path = bodyPath,
@@ -730,11 +834,18 @@ fun OrbSphere(
                                 ),
                             )
                         }
+                        val filledStrokeW = if (orbTheme.syncEnabled && orbTheme.outlineStyle == OrbOutlineStyle.Brutalist) {
+                            2.5.dp.toPx()
+                        } else if (orbTheme.syncEnabled && orbTheme.outlineStyle == OrbOutlineStyle.Brush) {
+                            maxOf(r * 0.036f, 2.2.dp.toPx())
+                        } else {
+                            orbBrushStrokeWidth(r, fill, isSleep = false)
+                        }
                         drawThemedOutline(
                             path = bodyPath,
                             style = orbTheme.outlineStyle,
                             color = if (orbTheme.syncEnabled) orbTheme.outlineColor else Color.White,
-                            baseWidth = orbBrushStrokeWidth(r, fill, isSleep = false),
+                            baseWidth = filledStrokeW,
                             buffers = brushBuffers,
                             shadowColor = orbTheme.outlineShadowColor,
                         )

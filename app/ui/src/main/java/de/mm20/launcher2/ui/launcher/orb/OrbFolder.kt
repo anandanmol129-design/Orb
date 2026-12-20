@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,10 +45,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import de.mm20.launcher2.orb.OrbFill
-import de.mm20.launcher2.orb.OrbShape
 import de.mm20.launcher2.orb.pie.PieItem
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -219,125 +218,119 @@ private fun FolderEntry(
     }
 }
 
-/** A single packed icon slot inside the orb when a folder flies out to fill it. */
-internal data class OrbFolderSlot(
-    val center: Offset,
+/** A single slot on the pie ring around the orb when a folder fans out CW and ACW. */
+internal data class OrbFolderRingSlot(
+    val startAngleRad: Double,
+    val deltaAngleRad: Double,
+    val targetAngleRad: Double,
+    val targetCenter: Offset,
     val diameterPx: Float,
 )
 
 /**
- * Computes symmetric packed icon slots inside a circle of [orbRadius] around [center].
+ * Computes evenly spaced slots around [center] at [ringRadiusPx] fanning outward symmetrically in
+ * both clockwise (+angle) and anti-clockwise (-angle) directions from [folderAngleRad].
  */
-internal fun orbFolderSlots(
+internal fun orbFolderRingSlots(
     count: Int,
+    folderAngleRad: Double,
     center: Offset,
-    orbRadius: Float,
-    minIconPx: Float,
-    maxIconPx: Float,
-): List<OrbFolderSlot> {
-    if (count <= 0 || orbRadius <= 0f) return emptyList()
+    ringRadiusPx: Float,
+    baseDiameterPx: Float,
+    minDiameterPx: Float,
+): List<OrbFolderRingSlot> {
+    if (count <= 0 || ringRadiusPx <= 0f) return emptyList()
 
-    fun ring(n: Int, radius: Float, startAngle: Double): List<Offset> = List(n) { i ->
-        val angle = startAngle + i * (2.0 * PI / n)
-        Offset(
-            center.x + radius * cos(angle).toFloat(),
-            center.y + radius * sin(angle).toFloat(),
-        )
-    }
-
-    val centers: List<Offset> = when (count) {
-        1 -> listOf(center)
-        2 -> listOf(
-            center + Offset(-0.38f * orbRadius, 0f),
-            center + Offset(0.38f * orbRadius, 0f),
-        )
-        3 -> ring(3, 0.42f * orbRadius, -PI / 2.0)
-        4 -> ring(4, 0.45f * orbRadius, -3.0 * PI / 4.0)
-        5 -> ring(5, 0.50f * orbRadius, -PI / 2.0)
-        6 -> ring(6, 0.54f * orbRadius, -PI / 2.0)
-        7 -> listOf(center) + ring(6, 0.56f * orbRadius, -PI / 2.0)
-        8, 9 -> listOf(center) + ring(count - 1, 0.58f * orbRadius, -PI / 2.0)
-        in 10..12 -> {
-            val outerCount = count - 3
-            ring(3, 0.30f * orbRadius, -PI / 2.0) +
-                ring(outerCount, 0.66f * orbRadius, -PI / 2.0 + PI / outerCount)
-        }
-        else -> {
-            val outerCount = count - 7
-            listOf(center) +
-                ring(6, 0.38f * orbRadius, -PI / 2.0) +
-                ring(outerCount, 0.72f * orbRadius, -PI / 2.0 + PI / outerCount)
-        }
-    }
-
-    val diameterPx = if (count == 1) {
-        (orbRadius * 0.72f).coerceIn(minIconPx, maxIconPx)
+    val maxNonOverlap = if (count <= 1) {
+        baseDiameterPx
     } else {
-        var minPairDist = Float.MAX_VALUE
-        for (i in centers.indices) {
-            for (j in i + 1 until centers.size) {
-                val d = (centers[i] - centers[j]).getDistance()
-                if (d < minPairDist) minPairDist = d
-            }
-        }
-        val maxRadialDist = centers.maxOf { (it - center).getDistance() }
-        val maxByNeighbors = minPairDist * 0.84f
-        val maxByBoundary = ((orbRadius * 0.90f - maxRadialDist) * 2f).coerceAtLeast(minIconPx)
-        minOf(maxByNeighbors, maxByBoundary).coerceIn(minIconPx, maxIconPx)
+        ((2.0 * PI * ringRadiusPx) / count * 0.86).toFloat()
     }
+    val diameterPx = minOf(baseDiameterPx, maxNonOverlap).coerceAtLeast(minDiameterPx)
+    val step = 2.0 * PI / count
 
-    return centers.map { OrbFolderSlot(it, diameterPx) }
+    return List(count) { k ->
+        val delta = if (count == 1) {
+            0.0
+        } else {
+            val pair = k / 2
+            val sign = if (k % 2 == 0) 1.0 else -1.0
+            sign * (pair + 0.5) * step
+        }
+        val targetAngle = folderAngleRad + delta
+        val targetCenter = Offset(
+            center.x + ringRadiusPx * cos(targetAngle).toFloat(),
+            center.y + ringRadiusPx * sin(targetAngle).toFloat(),
+        )
+        OrbFolderRingSlot(
+            startAngleRad = folderAngleRad,
+            deltaAngleRad = delta,
+            targetAngleRad = targetAngle,
+            targetCenter = targetCenter,
+            diameterPx = diameterPx,
+        )
+    }
 }
 
 /**
- * Returns the index of the folder icon slot hit by [pointer], or -1 if outside the orb or too far
- * from every icon.
+ * Returns the index of the folder ring slot closest in angle to [pointer], or -1 when inside the
+ * orb dead zone (cancels back to idle) or when [slots] is empty.
  */
-internal fun orbFolderHitTest(
+internal fun orbFolderRingHitTest(
     pointer: Offset,
     center: Offset,
-    orbRadius: Float,
-    slots: List<OrbFolderSlot>,
-    minHitRadiusPx: Float,
+    deadZonePx: Float,
+    slots: List<OrbFolderRingSlot>,
 ): Int {
-    if (slots.isEmpty() || (pointer - center).getDistance() > orbRadius * 1.15f) return -1
+    if (slots.isEmpty()) return -1
+    val dx = pointer.x - center.x
+    val dy = pointer.y - center.y
+    if (dx * dx + dy * dy < deadZonePx * deadZonePx) return -1
+
+    val pointerAngle = atan2(dy.toDouble(), dx.toDouble())
     var bestIdx = 0
-    var bestDist = (pointer - slots[0].center).getDistance()
+    var bestDiff = abs(normalizeAngleRad(pointerAngle - slots[0].targetAngleRad))
     for (i in 1 until slots.size) {
-        val d = (pointer - slots[i].center).getDistance()
-        if (d < bestDist) {
-            bestDist = d
+        val diff = abs(normalizeAngleRad(pointerAngle - slots[i].targetAngleRad))
+        if (diff < bestDiff) {
+            bestDiff = diff
             bestIdx = i
         }
     }
-    val hitThreshold = maxOf(slots[bestIdx].diameterPx * 0.85f, minHitRadiusPx)
-    return if (bestDist <= hitThreshold) bestIdx else -1
+    return bestIdx
+}
+
+private fun normalizeAngleRad(angle: Double): Double {
+    var a = angle
+    while (a > PI) a -= 2.0 * PI
+    while (a < -PI) a += 2.0 * PI
+    return a
 }
 
 /**
- * Displays a folder's entries after they fly out from the pie slice position and fill the orb.
+ * Displays a folder's entries fanned around the orb on the pie ring, flying out simultaneously
+ * clockwise and anti-clockwise from the folder slice's angle and replacing the regular pie icons.
  */
 @Composable
-internal fun OrbFolderInOrb(
+internal fun OrbFolderRing(
     folder: PieItem.Folder,
-    sourceCenter: Offset,
-    orbCenter: Offset,
-    orbRadius: Float,
-    orbShape: OrbShape,
-    orbFill: OrbFill,
+    folderAngleRad: Double,
+    center: Offset,
+    ringRadiusPx: Float,
     selectedIndex: Int,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    val minIconPx = with(density) { 28.dp.toPx() }
-    val maxIconPx = with(density) { 56.dp.toPx() }
-    val slots = remember(folder.children.size, orbCenter, orbRadius, minIconPx, maxIconPx) {
-        orbFolderSlots(
+    val baseDiameterPx = with(density) { 62.dp.toPx() }
+    val minDiameterPx = with(density) { 44.dp.toPx() }
+    val slots = remember(folder.children.size, folderAngleRad, center, ringRadiusPx, baseDiameterPx, minDiameterPx) {
+        orbFolderRingSlots(
             count = folder.children.size,
-            center = orbCenter,
-            orbRadius = orbRadius,
-            minIconPx = minIconPx,
-            maxIconPx = maxIconPx,
+            folderAngleRad = folderAngleRad,
+            center = center,
+            ringRadiusPx = ringRadiusPx,
+            baseDiameterPx = baseDiameterPx,
+            minDiameterPx = minDiameterPx,
         )
     }
 
@@ -346,39 +339,31 @@ internal fun OrbFolderInOrb(
         flyProgress.snapTo(0f)
         flyProgress.animateTo(
             targetValue = 1f,
-            animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
         )
     }
 
     Box(modifier = modifier) {
-        if (orbFill == OrbFill.Outline) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val path = orbBodyPath(orbShape, orbCenter, orbRadius)
-                drawPath(
-                    path = path,
-                    color = Color.Black.copy(alpha = 0.45f * flyProgress.value.coerceIn(0f, 1f)),
-                )
-            }
-        }
-
         folder.children.forEachIndexed { index, item ->
             val slot = slots.getOrNull(index) ?: return@forEachIndexed
-            val stagger = (index * 0.03f).coerceAtMost(0.24f)
+            val pair = index / 2
+            val stagger = (pair * 0.045f).coerceAtMost(0.22f)
             val rawT = (flyProgress.value - stagger) / (1f - stagger)
-            val posT = rawT.coerceAtLeast(0f)
+            val angleT = rawT.coerceAtLeast(0f)
             val alphaT = rawT.coerceIn(0f, 1f)
 
-            val x = sourceCenter.x + (slot.center.x - sourceCenter.x) * posT
-            val y = sourceCenter.y + (slot.center.y - sourceCenter.y) * posT
+            val currentAngle = slot.startAngleRad + slot.deltaAngleRad * angleT
+            val x = center.x + ringRadiusPx * cos(currentAngle).toFloat()
+            val y = center.y + ringRadiusPx * sin(currentAngle).toFloat()
 
             val isSelected = index == selectedIndex
-            val hoverScale by animateFloatAsState(
-                targetValue = if (isSelected) 1.24f else 1f,
-                animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
-                label = "orbFolderHover",
+            val hoverRatio by animateFloatAsState(
+                targetValue = if (isSelected) (78f / 62f) else 1f,
+                animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
+                label = "orbFolderRingHover",
             )
-            val combinedScale = (0.35f + 0.65f * alphaT) * hoverScale
-            val sizeDp = with(density) { slot.diameterPx.toDp() }
+            val sizePx = slot.diameterPx * hoverRatio
+            val sizeDp = with(density) { sizePx.toDp() }
             val container = if (isSelected) {
                 MaterialTheme.colorScheme.primary
             } else {
@@ -394,21 +379,22 @@ internal fun OrbFolderInOrb(
                 modifier = Modifier
                     .offset {
                         IntOffset(
-                            (x - slot.diameterPx / 2f).roundToInt(),
-                            (y - slot.diameterPx / 2f).roundToInt(),
+                            (x - sizePx / 2f).roundToInt(),
+                            (y - sizePx / 2f).roundToInt(),
                         )
                     }
                     .size(sizeDp)
                     .graphicsLayer {
-                        scaleX = combinedScale
-                        scaleY = combinedScale
+                        val popScale = 0.45f + 0.55f * alphaT
+                        scaleX = popScale
+                        scaleY = popScale
                         alpha = (0.15f + 0.85f * alphaT).coerceIn(0f, 1f)
                     }
                     .clip(CircleShape)
                     .background(container)
                     .then(
                         if (isSelected) {
-                            Modifier.border(2.dp, MaterialTheme.colorScheme.onPrimary, CircleShape)
+                            Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
                         } else {
                             Modifier
                         }

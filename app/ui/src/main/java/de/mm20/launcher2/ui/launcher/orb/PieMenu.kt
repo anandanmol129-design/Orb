@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +38,8 @@ import kotlinx.coroutines.withContext
 import de.mm20.launcher2.orb.pie.PieActionType
 import de.mm20.launcher2.orb.pie.PieItem
 import de.mm20.launcher2.ui.R
+import de.mm20.launcher2.ui.theme.LocalOrbTheme
+import de.mm20.launcher2.ui.theme.themeIconColorFilter
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -167,9 +170,12 @@ private fun ShortcutPieIcon(
 
     val bitmap = icon
     if (bitmap != null) {
+        val orbTheme = LocalOrbTheme.current
+        val colorFilter = remember(orbTheme) { themeIconColorFilter(orbTheme) }
         Image(
             bitmap = bitmap,
             contentDescription = fallback,
+            colorFilter = colorFilter,
             modifier = Modifier
                 .fillMaxSize(0.55f)
                 .clip(CircleShape),
@@ -199,9 +205,12 @@ private fun AppPieIcon(key: String, fallback: String, tint: Color) {
 
     val bitmap = icon
     if (bitmap != null) {
+        val orbTheme = LocalOrbTheme.current
+        val colorFilter = remember(orbTheme) { themeIconColorFilter(orbTheme) }
         Image(
             bitmap = bitmap,
             contentDescription = fallback,
+            colorFilter = colorFilter,
             modifier = Modifier
                 .fillMaxSize(0.55f)
                 .clip(CircleShape),

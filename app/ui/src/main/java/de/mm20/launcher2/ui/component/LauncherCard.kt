@@ -10,6 +10,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -103,19 +104,11 @@ fun LauncherCard(
         return
     }
 
-    val outlinedModifier = if (useThemeOutline && brushBuffers != null && clipPathBuffer != null) {
+    val outlinedModifier = if (useThemeOutline && brushBuffers != null) {
         modifier.drawWithContent {
             val cornerPx = (orbTheme.cardCornerRadiusDp ?: 12f).dp.toPx()
                 .coerceAtMost(size.minDimension * 0.5f)
             val rect = Rect(0f, 0f, size.width, size.height)
-            drawThemedSurfaceOverlay(
-                rect = rect,
-                cornerRadius = cornerPx,
-                surfaceStyle = orbTheme.surfaceStyle,
-                outlineColor = orbTheme.outlineColor,
-                accentColor = orbTheme.accentColor,
-                clipPathBuffer = clipPathBuffer,
-            )
             drawContent()
             drawThemedRoundRectOutline(
                 rect = rect,
@@ -134,7 +127,28 @@ fun LauncherCard(
     Surface(
         modifier = outlinedModifier,
         shape = effectiveShape,
-        content = content,
+        content = {
+            if (useThemeOutline && clipPathBuffer != null) {
+                Box(
+                    modifier = Modifier.drawBehind {
+                        val cornerPx = (orbTheme.cardCornerRadiusDp ?: 12f).dp.toPx()
+                            .coerceAtMost(size.minDimension * 0.5f)
+                        drawThemedSurfaceOverlay(
+                            rect = Rect(0f, 0f, size.width, size.height),
+                            cornerRadius = cornerPx,
+                            surfaceStyle = orbTheme.surfaceStyle,
+                            outlineColor = orbTheme.outlineColor,
+                            accentColor = orbTheme.accentColor,
+                            clipPathBuffer = clipPathBuffer,
+                        )
+                    }
+                ) {
+                    content()
+                }
+            } else {
+                content()
+            }
+        },
         contentColor = MaterialTheme.colorScheme.onSurface,
         color = effectiveColor,
         shadowElevation = if (effectiveAlpha == 1f && !useThemeOutline) elevation else 0.dp,

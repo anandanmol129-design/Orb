@@ -103,6 +103,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
+import de.mm20.launcher2.ui.theme.LocalOrbTheme
+import de.mm20.launcher2.ui.theme.OrbSurfaceStyle
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -209,26 +211,44 @@ private fun MusicWidgetContent(
         return
     }
 
+    val orbTheme = LocalOrbTheme.current
+    val themedPalette = if (orbTheme.syncEnabled) orbTheme.palette else null
+    val heroCorner = if (orbTheme.syncEnabled && orbTheme.cardCornerRadiusDp != null) {
+        (orbTheme.cardCornerRadiusDp - 2f).coerceAtLeast(2f).dp
+    } else {
+        22.dp
+    }
     var palette by remember { mutableStateOf<ArtPalette?>(null) }
     LaunchedEffect(albumArt) {
         palette = albumArt?.let { paletteFrom(it) }
     }
+    val targetBg = when {
+        themedPalette != null && orbTheme.surfaceStyle == OrbSurfaceStyle.FrostedGlass ->
+            Color.White.copy(alpha = 0.10f)
+        themedPalette != null ->
+            themedPalette.surfaceContainerHigh
+        else ->
+            palette?.background ?: Color(0xFF26233A)
+    }
+    val targetAccent = themedPalette?.primary ?: palette?.accent ?: Color(0xFFCBC3FF)
+    val contentColor = themedPalette?.onSurface ?: Color.White
     val background by animateColorAsState(
-        palette?.background ?: Color(0xFF26233A),
+        targetBg,
         tween(600),
         label = "musicBackground",
     )
     val accent by animateColorAsState(
-        palette?.accent ?: Color(0xFFCBC3FF),
+        targetAccent,
         tween(600),
         label = "musicAccent",
     )
+    val playPauseIconColor = themedPalette?.onPrimary ?: background
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(8.dp)
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(heroCorner))
             .background(background)
     ) {
         // Blurred art bleeding in from the right, fading into the tint.
@@ -241,7 +261,7 @@ private fun MusicWidgetContent(
                 modifier = Modifier
                     .matchParentSize()
                     .blur(40.dp)
-                    .alpha(0.55f),
+                    .alpha(if (themedPalette != null) 0.18f else 0.55f),
             )
             Box(
                 Modifier
@@ -250,7 +270,7 @@ private fun MusicWidgetContent(
                         Brush.horizontalGradient(
                             0f to background,
                             0.35f to background.copy(alpha = 0.85f),
-                            1f to background.copy(alpha = 0.35f),
+                            1f to background.copy(alpha = if (themedPalette != null) 0.65f else 0.35f),
                         )
                     )
             )
@@ -277,7 +297,7 @@ private fun MusicWidgetContent(
                         modifier = if (playing) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
+                        color = contentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -287,7 +307,7 @@ private fun MusicWidgetContent(
                             .padding(top = 2.dp)
                             .then(if (playing) Modifier.basicMarquee(iterations = Int.MAX_VALUE) else Modifier),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.72f),
+                        color = contentColor.copy(alpha = 0.72f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -311,7 +331,7 @@ private fun MusicWidgetContent(
             )
 
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                CompositionLocalProvider(LocalContentColor provides Color.White) {
+                CompositionLocalProvider(LocalContentColor provides contentColor) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -333,7 +353,7 @@ private fun MusicWidgetContent(
                         PlayPauseButton(
                             playing = playing,
                             accent = accent,
-                            iconColor = background,
+                            iconColor = playPauseIconColor,
                             onClick = { viewModel.togglePause() },
                         )
                         if (supportedActions.skipToNext) {

@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -190,16 +191,6 @@ fun SearchBar(
                             cornerRadius = androidx.compose.ui.geometry.CornerRadius(cornerPx, cornerPx),
                         )
                     }
-                    if (orbTheme.syncEnabled) {
-                        drawThemedSurfaceOverlay(
-                            rect = rect,
-                            cornerRadius = cornerPx,
-                            surfaceStyle = orbTheme.surfaceStyle,
-                            outlineColor = orbBrushOutlineColor,
-                            accentColor = orbTheme.accentColor,
-                            clipPathBuffer = surfaceClipPath,
-                        )
-                    }
                     drawContent()
                     val strokeWidthPx = if (orbTheme.syncEnabled) {
                         orbTheme.searchBarStrokeWidthDp.dp.toPx()
@@ -232,7 +223,25 @@ fun SearchBar(
             LocalContentColor provides contentColor
         ) {
             Column(
-                modifier = if (contentAlpha < 0.999f) Modifier.alpha(contentAlpha) else Modifier,
+                modifier = Modifier
+                    .let { base ->
+                        if (orbBrushOutlineColor != null && !hideContainer && orbTheme.syncEnabled) {
+                            base.drawBehind {
+                                val cornerPx = minOf(size.height * 0.5f, cornerRadiusDp.toPx())
+                                drawThemedSurfaceOverlay(
+                                    rect = Rect(0f, 0f, size.width, size.height),
+                                    cornerRadius = cornerPx,
+                                    surfaceStyle = orbTheme.surfaceStyle,
+                                    outlineColor = orbBrushOutlineColor,
+                                    accentColor = orbTheme.accentColor,
+                                    clipPathBuffer = surfaceClipPath,
+                                )
+                            }
+                        } else {
+                            base
+                        }
+                    }
+                    .let { base -> if (contentAlpha < 0.999f) base.alpha(contentAlpha) else base },
                 verticalArrangement = if (reverse) Arrangement.BottomReversed else Arrangement.Top
             ) {
                 Row(

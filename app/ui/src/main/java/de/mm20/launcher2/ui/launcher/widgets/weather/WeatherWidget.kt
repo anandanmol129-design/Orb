@@ -98,6 +98,8 @@ import de.mm20.launcher2.preferences.MeasurementSystem
 import de.mm20.launcher2.preferences.TimeFormat
 import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.common.WeatherLocationSearchDialog
+import de.mm20.launcher2.ui.theme.LocalOrbTheme
+import de.mm20.launcher2.ui.theme.OrbSurfaceStyle
 import de.mm20.launcher2.ui.component.Banner
 import de.mm20.launcher2.ui.component.MissingPermissionBanner
 import de.mm20.launcher2.ui.component.weather.AnimatedWeatherIcon
@@ -275,17 +277,42 @@ private fun WeatherHero(
         )
     }
 
+    val orbTheme = LocalOrbTheme.current
+    val themedPalette = if (orbTheme.syncEnabled) orbTheme.palette else null
+    val heroCorner = if (orbTheme.syncEnabled && orbTheme.cardCornerRadiusDp != null) {
+        (orbTheme.cardCornerRadiusDp - 2f).coerceAtLeast(2f).dp
+    } else {
+        20.dp
+    }
     val sky = skyFor(forecast)
     val top by animateColorAsState(sky.top, tween(700), label = "skyTop")
     val bottom by animateColorAsState(sky.bottom, tween(700), label = "skyBottom")
+    val heroBrush = when {
+        themedPalette != null && orbTheme.surfaceStyle == OrbSurfaceStyle.FrostedGlass ->
+            Brush.linearGradient(
+                listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.04f))
+            )
+        themedPalette != null ->
+            Brush.linearGradient(
+                listOf(themedPalette.surfaceContainerHigh, themedPalette.surfaceContainerLow)
+            )
+        else ->
+            Brush.linearGradient(listOf(top, bottom), start = Offset.Zero, end = Offset.Infinite)
+    }
+    val heroTextColor = themedPalette?.onSurface ?: Color.White
+    val glowColor = if (themedPalette != null) {
+        orbTheme.accentColor.copy(alpha = 0.14f)
+    } else {
+        Color.White.copy(alpha = if (forecast.night) 0.10f else 0.22f)
+    }
     var bounds by remember { mutableStateOf(Rect.Zero) }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(8.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(Brush.linearGradient(listOf(top, bottom), start = Offset.Zero, end = Offset.Infinite))
+            .clip(RoundedCornerShape(heroCorner))
+            .background(heroBrush)
             .onPlaced {
                 val p = it.positionInRoot()
                 bounds = Rect(p.x, p.y, p.x + it.size.width, p.y + it.size.height)
@@ -315,7 +342,7 @@ private fun WeatherHero(
         Canvas(Modifier.matchParentSize()) {
             drawCircle(
                 brush = Brush.radialGradient(
-                    listOf(Color.White.copy(alpha = if (forecast.night) 0.10f else 0.22f), Color.Transparent),
+                    listOf(glowColor, Color.Transparent),
                     center = Offset(size.width * 0.82f, size.height * 0.18f),
                     radius = size.minDimension * 0.9f,
                 ),
@@ -330,13 +357,13 @@ private fun WeatherHero(
                         Icon(
                             painterResource(R.drawable.location_on_20px),
                             contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.85f),
+                            tint = heroTextColor.copy(alpha = 0.85f),
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = forecast.location,
                             style = MaterialTheme.typography.titleSmall,
-                            color = Color.White.copy(alpha = 0.92f),
+                            color = heroTextColor.copy(alpha = 0.92f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(start = 4.dp),
@@ -352,13 +379,13 @@ private fun WeatherHero(
                             fontSize = 64.sp,
                             lineHeight = 68.sp,
                             fontWeight = FontWeight.Light,
-                            color = Color.White,
+                            color = heroTextColor,
                         )
                     }
                     Text(
                         text = forecast.condition,
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color.White,
+                        color = heroTextColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -367,7 +394,7 @@ private fun WeatherHero(
                             text = "↑ ${formatTemperature(context, day.maxTemp.toFloat(), measurementSystem)}" +
                                     "   ↓ ${formatTemperature(context, day.minTemp.toFloat(), measurementSystem)}",
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color.White.copy(alpha = 0.8f),
+                            color = heroTextColor.copy(alpha = 0.8f),
                             modifier = Modifier.padding(top = 2.dp),
                         )
                     }
@@ -378,10 +405,10 @@ private fun WeatherHero(
                         .scale(1.7f),
                     icon = weatherIconById(forecast.icon),
                     night = forecast.night,
-                    colors = WeatherIconDefaults.colors(bottom),
+                    colors = WeatherIconDefaults.colors(themedPalette?.surfaceContainerHigh ?: bottom),
                 )
             }
-            DetailPills(forecast, measurementSystem, Modifier.padding(top = 14.dp))
+            DetailPills(forecast, measurementSystem, contentColor = heroTextColor, modifier = Modifier.padding(top = 14.dp))
         }
     }
 }
@@ -390,6 +417,7 @@ private fun WeatherHero(
 private fun DetailPills(
     forecast: Forecast,
     measurementSystem: MeasurementSystem,
+    contentColor: Color,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -405,35 +433,36 @@ private fun DetailPills(
                 // Wind direction is where it blows from; the arrow points where it goes.
                 iconRotation = dir?.let { it.toFloat() + 180f } ?: 0f,
                 text = formatSpeed(context, speed.toFloat(), measurementSystem),
+                contentColor = contentColor,
             )
         }
         forecast.humidity?.let {
-            Pill(R.drawable.humidity_mid_20px, text = formatPercent(it.toFloat()))
+            Pill(R.drawable.humidity_mid_20px, text = formatPercent(it.toFloat()), contentColor = contentColor)
         }
         val precip = forecast.precipProbability
         if (precip != null && precip > 0) {
-            Pill(R.drawable.rainy_20px, text = formatPercent(precip.toFloat()))
+            Pill(R.drawable.rainy_20px, text = formatPercent(precip.toFloat()), contentColor = contentColor)
         }
         forecast.uvIndex?.takeIf { it >= 1 }?.let {
-            Pill(R.drawable.sunny_20px, text = stringResource(R.string.uv_index, it.roundToInt()))
+            Pill(R.drawable.sunny_20px, text = stringResource(R.string.uv_index, it.roundToInt()), contentColor = contentColor)
         }
     }
 }
 
 @Composable
-private fun Pill(@DrawableRes icon: Int, text: String, iconRotation: Float = 0f) {
+private fun Pill(@DrawableRes icon: Int, text: String, contentColor: Color, iconRotation: Float = 0f) {
     val rotation by animateFloatAsState(iconRotation, label = "pillIcon")
     Row(
         modifier = Modifier
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.16f))
+            .background(contentColor.copy(alpha = 0.14f))
             .padding(start = 8.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             painterResource(icon),
             contentDescription = null,
-            tint = Color.White,
+            tint = contentColor,
             modifier = Modifier
                 .size(14.dp)
                 .rotate(rotation),
@@ -441,7 +470,7 @@ private fun Pill(@DrawableRes icon: Int, text: String, iconRotation: Float = 0f)
         Text(
             text = text,
             style = MaterialTheme.typography.labelMedium,
-            color = Color.White,
+            color = contentColor,
             modifier = Modifier.padding(start = 4.dp),
             maxLines = 1,
         )

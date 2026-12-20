@@ -2,6 +2,8 @@ package de.mm20.launcher2.ui.theme
 
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.text.font.FontFamily
 import de.mm20.launcher2.orb.OrbFill
 import de.mm20.launcher2.preferences.OrbThemePreset
@@ -81,6 +83,9 @@ data class OrbThemeSpec(
     val widgetStrokeWidthDp: Float = 0f,
     val iconStrokeWidthDp: Float = 0f,
     val iconPlateColor: Color? = null,
+    val iconDarkColor: Color? = null,
+    val iconLightColor: Color? = null,
+    val iconTintStrength: Float = 0f,
     val orbBodyColor: Color? = null,
     val orbInkColor: Color? = null,
     val orbFillOverride: OrbFill? = null,
@@ -168,6 +173,9 @@ fun orbThemeSpecFor(preset: OrbThemePreset, darkTheme: Boolean): OrbThemeSpec = 
             widgetStrokeWidthDp = 2.0f,
             iconStrokeWidthDp = 1.35f,
             iconPlateColor = palette.surfaceContainerHigh,
+            iconDarkColor = Color(0xFF1A1715),
+            iconLightColor = Color(0xFFF3EDE2),
+            iconTintStrength = 0.78f,
             orbBodyColor = if (darkTheme) Color(0xFFF3EDE2) else Color(0xFF1E1B19),
             orbInkColor = if (darkTheme) Color(0xFF191715) else Color(0xFFF3EDE2),
             fontFamily = FontFamily.Serif,
@@ -213,6 +221,9 @@ fun orbThemeSpecFor(preset: OrbThemePreset, darkTheme: Boolean): OrbThemeSpec = 
             widgetStrokeWidthDp = 1.25f,
             iconStrokeWidthDp = 1.15f,
             iconPlateColor = Color(0xFF0C233D),
+            iconDarkColor = Color(0xFF0A213A),
+            iconLightColor = Color(0xFFCCF3FF),
+            iconTintStrength = 0.95f,
             orbFillOverride = OrbFill.Outline,
             orbInkColor = Color(0xFFE6F7FF),
             fontFamily = FontFamily.Monospace,
@@ -258,6 +269,9 @@ fun orbThemeSpecFor(preset: OrbThemePreset, darkTheme: Boolean): OrbThemeSpec = 
             widgetStrokeWidthDp = 1.35f,
             iconStrokeWidthDp = 1.25f,
             iconPlateColor = Color(0xFF08140A),
+            iconDarkColor = Color(0xFF041005),
+            iconLightColor = Color(0xFF72FF59),
+            iconTintStrength = 0.96f,
             orbFillOverride = OrbFill.Outline,
             orbInkColor = Color(0xFF8CFF78),
             fontFamily = FontFamily.Monospace,
@@ -303,6 +317,9 @@ fun orbThemeSpecFor(preset: OrbThemePreset, darkTheme: Boolean): OrbThemeSpec = 
             widgetStrokeWidthDp = 1.6f,
             iconStrokeWidthDp = 1.35f,
             iconPlateColor = Color(0xFF232830),
+            iconDarkColor = Color(0xFF20262E),
+            iconLightColor = Color(0xFFF2ECE0),
+            iconTintStrength = 0.82f,
             orbFillOverride = OrbFill.Outline,
             orbInkColor = Color(0xFFF2EDE2),
             fontFamily = FontFamily.SansSerif,
@@ -373,6 +390,9 @@ fun orbThemeSpecFor(preset: OrbThemePreset, darkTheme: Boolean): OrbThemeSpec = 
             widgetStrokeWidthDp = 2.0f,
             iconStrokeWidthDp = 1.6f,
             iconPlateColor = if (darkTheme) Color(0xFF1E1E24) else Color(0xFFF6F0DF),
+            iconDarkColor = Color(0xFF121215),
+            iconLightColor = if (darkTheme) Color(0xFFFFE500) else Color(0xFFFFF5D6),
+            iconTintStrength = if (darkTheme) 0.86f else 0.80f,
             orbBodyColor = Color(0xFFFFE500),
             orbInkColor = Color(0xFF111111),
             fontFamily = FontFamily.SansSerif,
@@ -443,6 +463,9 @@ fun orbThemeSpecFor(preset: OrbThemePreset, darkTheme: Boolean): OrbThemeSpec = 
             widgetStrokeWidthDp = 1.2f,
             iconStrokeWidthDp = 1.15f,
             iconPlateColor = Color.White.copy(alpha = 0.14f),
+            iconDarkColor = Color(0xFF2B3E52),
+            iconLightColor = Color(0xFFF5FAFF),
+            iconTintStrength = 0.45f,
             orbFillOverride = OrbFill.Outline,
             orbInkColor = Color.White,
             fontFamily = googleSansFlexFamily,
@@ -453,4 +476,34 @@ fun orbThemeSpecFor(preset: OrbThemePreset, darkTheme: Boolean): OrbThemeSpec = 
 
 val LocalOrbTheme = compositionLocalOf {
     orbThemeSpecFor(OrbThemePreset.Default, darkTheme = true)
+}
+
+internal fun buildThemeIconColorMatrix(
+    dark: Color,
+    light: Color,
+    strength: Float,
+): ColorMatrix {
+    val s = strength.coerceIn(0f, 1f)
+    val inv = 1f - s
+    val lr = 0.2126f
+    val lg = 0.7152f
+    val lb = 0.0722f
+    val dr = light.red - dark.red
+    val dg = light.green - dark.green
+    val db = light.blue - dark.blue
+    return ColorMatrix(
+        floatArrayOf(
+            inv + s * lr * dr, s * lg * dr, s * lb * dr, 0f, s * dark.red * 255f,
+            s * lr * dg, inv + s * lg * dg, s * lb * dg, 0f, s * dark.green * 255f,
+            s * lr * db, s * lg * db, inv + s * lb * db, 0f, s * dark.blue * 255f,
+            0f, 0f, 0f, 1f, 0f,
+        )
+    )
+}
+
+internal fun themeIconColorFilter(spec: OrbThemeSpec): ColorFilter? {
+    if (!spec.syncEnabled || spec.iconTintStrength <= 0.001f) return null
+    val dark = spec.iconDarkColor ?: return null
+    val light = spec.iconLightColor ?: return null
+    return ColorFilter.colorMatrix(buildThemeIconColorMatrix(dark, light, spec.iconTintStrength))
 }

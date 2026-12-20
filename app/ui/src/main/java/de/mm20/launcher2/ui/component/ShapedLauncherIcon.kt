@@ -77,6 +77,7 @@ import de.mm20.launcher2.badges.BadgeIcon
 import de.mm20.launcher2.icons.ClockLayer
 import de.mm20.launcher2.icons.ClockSublayer
 import de.mm20.launcher2.icons.ClockSublayerRole
+import de.mm20.launcher2.icons.ColorLayer
 import de.mm20.launcher2.icons.DynamicLauncherIcon
 import de.mm20.launcher2.icons.LauncherIcon
 import de.mm20.launcher2.icons.LauncherIconRenderSettings
@@ -96,6 +97,7 @@ import de.mm20.launcher2.ui.locals.LocalGridSettings
 import de.mm20.launcher2.ui.modifier.scale
 import de.mm20.launcher2.ui.theme.LocalOrbTheme
 import de.mm20.launcher2.ui.theme.OrbOutlineStyle
+import de.mm20.launcher2.ui.theme.themeIconColorFilter
 import palettes.TonalPalette
 import java.time.Instant
 import java.time.ZoneId
@@ -151,11 +153,13 @@ fun ShapedLauncherIcon(
     }
 
     val orbTheme = LocalOrbTheme.current
+    val iconColorFilter = remember(orbTheme) { themeIconColorFilter(orbTheme) }
     val useThemeFrame = orbTheme.syncEnabled && orbTheme.iconStrokeWidthDp > 0f
     val isBrutalist = useThemeFrame && orbTheme.outlineStyle == OrbOutlineStyle.Brutalist
     val shadowOffsetDp = if (isBrutalist) 2.5.dp else 0.dp
     val isTransparentLegacy = currentIcon?.backgroundLayer is TransparentLayer
-    val usePlate = useThemeFrame && isTransparentLegacy && orbTheme.iconPlateColor != null
+    val plateColor = orbTheme.iconPlateColor
+    val usePlate = useThemeFrame && isTransparentLegacy && plateColor != null
 
     Box(
         modifier = modifier
@@ -176,12 +180,13 @@ fun ShapedLauncherIcon(
                 .fillMaxSize()
                 .padding(end = shadowOffsetDp, bottom = shadowOffsetDp)
                 .then(if (useThemeFrame) Modifier.clip(shape) else Modifier)
-                .then(if (usePlate) Modifier.background(orbTheme.iconPlateColor!!) else Modifier),
+                .then(if (usePlate && plateColor != null) Modifier.background(plateColor) else Modifier),
             contentAlignment = Alignment.Center
         ) {
             val bmp = currentBitmap
             val ic = currentIcon
             if (bmp != null && ic != null) {
+                val effectiveFilter = if (ic.backgroundLayer is ColorLayer) null else iconColorFilter
                 val contentScale = if (usePlate) (size - 8.dp).coerceAtLeast(16.dp) / defaultIconSize else size / defaultIconSize
                 Canvas(
                     modifier = Modifier
@@ -190,7 +195,7 @@ fun ShapedLauncherIcon(
                 ) {
                     val brush = BitmapShaderBrush(bmp)
                     if (ic.backgroundLayer is TransparentLayer) {
-                        drawRect(brush)
+                        drawRect(brush, colorFilter = effectiveFilter)
                     } else {
                         val outline =
                             shape.createOutline(
@@ -198,7 +203,7 @@ fun ShapedLauncherIcon(
                                 layoutDirection,
                                 Density(density, fontScale)
                             )
-                        drawOutline(outline, brush)
+                        drawOutline(outline, brush, colorFilter = effectiveFilter)
                     }
                 }
                 // Background layer is always static layer, color layer, or transparent layer

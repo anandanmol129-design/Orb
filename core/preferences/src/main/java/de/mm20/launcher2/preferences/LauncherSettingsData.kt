@@ -77,7 +77,11 @@ data class LauncherSettingsData internal constructor(
 
     val homeScreenDock: Boolean = false,
     val homeScreenDockRows: Int = 1,
+    val homeScreenDockColumns: Int = 5,
+    val homeScreenDockAutoApps: Boolean = true,
+    val homeScreenDockApps: List<String> = emptyList(),
     val homeScreenWidgets: Boolean = false,
+    val orbThemePreset: OrbThemePreset = OrbThemePreset.Default,
 
     val favoritesEnabled: Boolean = true,
     val favoritesFrequentlyUsed: Boolean = true,
@@ -593,4 +597,15 @@ enum class BatteryStatusVisibility {
     @SerialName("hide") Hide,
     @SerialName("show") Show,
     @SerialName("always") Always
+}
+
+@Serializable
+enum class OrbThemePreset {
+    Default,
+    SumiInk,
+    Blueprint,
+    PhosphorCrt,
+    ChalkSlate,
+    NeoBrutalist,
+    LiquidGlass,
 }

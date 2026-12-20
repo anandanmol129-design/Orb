@@ -3,6 +3,7 @@ package de.mm20.launcher2.ui.settings.appearance
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import de.mm20.launcher2.preferences.ColorScheme
+import de.mm20.launcher2.preferences.OrbThemePreset
 import de.mm20.launcher2.preferences.ui.UiSettings
 import de.mm20.launcher2.themes.ThemeRepository
 import kotlinx.coroutines.flow.SharingStarted
@@ -57,5 +58,12 @@ class AppearanceSettingsScreenVM : ViewModel(), KoinComponent {
 
     fun setCompatModeColors(enabled: Boolean) {
         uiSettings.setCompatModeColors(enabled)
+    }
+
+    val orbThemePreset = uiSettings.orbThemePreset
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), OrbThemePreset.Default)
+
+    fun setOrbThemePreset(preset: OrbThemePreset) {
+        uiSettings.setOrbThemePreset(preset)
     }
 }

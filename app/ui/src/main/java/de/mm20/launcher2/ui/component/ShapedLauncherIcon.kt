@@ -41,6 +41,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.toRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path as ComposePath
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shader
 import androidx.compose.ui.graphics.ShaderBrush
@@ -78,9 +80,12 @@ import de.mm20.launcher2.ktx.drawWithColorFilter
 import de.mm20.launcher2.preferences.IconShape
 import de.mm20.launcher2.ui.base.LocalTime
 import de.mm20.launcher2.ui.ktx.toPixels
+import de.mm20.launcher2.ui.launcher.orb.BrushStrokeBuffers
+import de.mm20.launcher2.ui.launcher.orb.drawThemedOutline
 import de.mm20.launcher2.ui.locals.LocalDarkTheme
 import de.mm20.launcher2.ui.locals.LocalGridSettings
 import de.mm20.launcher2.ui.modifier.scale
+import de.mm20.launcher2.ui.theme.LocalOrbTheme
 import palettes.TonalPalette
 import java.time.Instant
 import java.time.ZoneId
@@ -237,6 +242,28 @@ fun ShapedLauncherIcon(
                         shape.createOutline(this.size, layoutDirection, Density(density, fontScale))
                     drawOutline(outline, color)
                 }
+            }
+        }
+        val orbTheme = LocalOrbTheme.current
+        if (orbTheme.syncEnabled && orbTheme.iconStrokeWidthDp > 0f) {
+            val iconBrushBuffers = remember { BrushStrokeBuffers(sampleCount = 48) }
+            val iconOutlinePath = remember { ComposePath() }
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val outline = shape.createOutline(this.size, layoutDirection, this)
+                iconOutlinePath.rewind()
+                when (outline) {
+                    is Outline.Rectangle -> iconOutlinePath.addRect(outline.rect)
+                    is Outline.Rounded -> iconOutlinePath.addRoundRect(outline.roundRect)
+                    is Outline.Generic -> iconOutlinePath.addPath(outline.path)
+                }
+                drawThemedOutline(
+                    path = iconOutlinePath,
+                    style = orbTheme.outlineStyle,
+                    color = orbTheme.outlineColor,
+                    baseWidth = orbTheme.iconStrokeWidthDp.dp.toPx(),
+                    buffers = iconBrushBuffers,
+                    shadowColor = orbTheme.outlineShadowColor,
+                )
             }
         }
         val _badge = badge()

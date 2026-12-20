@@ -89,6 +89,7 @@ import de.mm20.launcher2.ui.launcher.feed.FeedReaderActivity
 import de.mm20.launcher2.ui.launcher.widgets.clock.AodClock
 import de.mm20.launcher2.ui.launcher.widgets.clock.ClockWidget
 import de.mm20.launcher2.ui.locals.LocalSnackbarHostState
+import de.mm20.launcher2.ui.theme.LocalOrbTheme
 import de.mm20.launcher2.ui.launcher.wallpaper.WallpaperVoice
 import de.mm20.launcher2.voice.VoiceController
 import de.mm20.launcher2.voice.VoiceUiState
@@ -102,8 +103,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import java.util.UUID
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * Sphere-first home screen.
@@ -181,6 +184,14 @@ internal object OrbHomeComponent : ScaffoldComponent() {
         var pieSticky by remember { mutableStateOf(false) }
         var pointer by remember { mutableStateOf(Offset.Zero) }
         var selected by remember { mutableStateOf(-1) }
+        var orbFolder by remember { mutableStateOf<PieItem.Folder?>(null) }
+        var orbFolderSource by remember { mutableStateOf(Offset.Zero) }
+        var orbFolderSelected by remember { mutableIntStateOf(-1) }
+        val pieMenuAlpha by animateFloatAsState(
+            targetValue = if (orbFolder == null) 1f else 0f,
+            animationSpec = tween(120),
+            label = "pieMenuAlpha",
+        )
         var center by remember { mutableStateOf(Offset.Zero) }
         var pieRadius by remember { mutableStateOf(0f) }
         var deadZone by remember { mutableStateOf(0f) }
@@ -232,11 +243,13 @@ internal object OrbHomeComponent : ScaffoldComponent() {
         var greetCount by remember { mutableIntStateOf(0) }
         val watched = remember { mutableStateOf<Offset?>(null) }
 
+        val orbTheme = LocalOrbTheme.current
         var orbCX by remember { mutableStateOf(pieRepository.orbCenterX()) }
         var orbCY by remember { mutableStateOf(pieRepository.orbCenterY()) }
         var orbScale by remember { mutableStateOf(pieRepository.orbScale()) }
         var orbShape by remember { mutableStateOf(pieRepository.orbShape()) }
         var orbFill by remember { mutableStateOf(pieRepository.orbFill()) }
+        val effectiveOrbFill = orbTheme.orbFillOverride ?: orbFill
 
         // Music: the media ring's layout and skip lengths, the slot under the finger, and the
         // live spectrum while something plays (stopped while the orb sleeps).
@@ -508,7 +521,7 @@ internal object OrbHomeComponent : ScaffoldComponent() {
 
         // The gaze follows the finger proportionally: a touch near the middle barely moves the
         // eyes, and they only reach their limit once the finger is out at the slices.
-        val lookAt = if (pieOpen && center != Offset.Zero && deadZone > 0f) {
+        val lookAt = if (pieOpen && orbFolder == null && center != Offset.Zero && deadZone > 0f) {
             val dx = pointer.x - center.x
             val dy = pointer.y - center.y
             val len = hypot(dx, dy).coerceAtLeast(1f)
@@ -532,14 +545,22 @@ internal object OrbHomeComponent : ScaffoldComponent() {
             } else {
                 minSide * 0.28f * orbScale
             }
-            val orbRimColor = media.accent ?: Color.White
+            val currentSphereRadius = rememberUpdatedState(sphereRadius)
+            val minFolderIconPx = with(density) { 28.dp.toPx() }
+            val maxFolderIconPx = with(density) { 56.dp.toPx() }
+            val minFolderHitPx = with(density) { 32.dp.toPx() }
+            val orbRimColor = media.accent ?: if (orbTheme.syncEnabled) orbTheme.outlineColor else Color.White
             val morphAnchor = OrbMorphAnchor(
                 center = center,
                 radius = sphereRadius,
                 shape = orbShape,
-                fill = orbFill,
+                fill = effectiveOrbFill,
                 rimColor = orbRimColor,
                 isSleeping = sleeping,
+                outlineStyle = orbTheme.outlineStyle,
+                outlineShadowColor = orbTheme.outlineShadowColor,
+                bodyColor = orbTheme.orbBodyColor,
+                inkColor = orbTheme.orbInkColor,
             )
             SideEffect {
                 if (state.orbMorphAnchor != morphAnchor) {
@@ -631,7 +652,7 @@ internal object OrbHomeComponent : ScaffoldComponent() {
                         orbCenter = center,
                         orbRadius = sphereRadius,
                         shape = orbShape,
-                        fill = orbFill,
+                        fill = effectiveOrbFill,
                         playing = media.playing,
                         coverArt = if (mediaCoverArt) media.art else null,
                         trackKey = media.trackKey,
@@ -903,6 +924,11 @@ internal object OrbHomeComponent : ScaffoldComponent() {
                             var upTime = 0L
                             var wentUp = false
                             var moved = false
+                            var hoveredFolderId: String? = null
+                            var folderDwellJob: Job? = null
+                            var activeOrbFolder: PieItem.Folder? = null
+                            var activeOrbFolderSlots: List<OrbFolderSlot> = emptyList()
+                            var activeOrbFolderSelected = -1
                             try {
                                 while (true) {
                                     val event = awaitPointerEvent()
@@ -915,16 +941,67 @@ internal object OrbHomeComponent : ScaffoldComponent() {
                                         moved = true
                                     }
                                     if (!sleeping) {
-                                        val slot = if (ringActive) {
-                                            mediaRingSelection(pointer, ringGeometry)
-                                        } else null
-                                        mediaSelected = slot
-                                        selected = if (slot != null) -1 else pieSelectionIndex(
-                                            pointer = pointer,
-                                            center = center,
-                                            count = items.size,
-                                            deadZonePx = deadZone,
-                                        )
+                                        if (activeOrbFolder == null) {
+                                            val slot = if (ringActive) {
+                                                mediaRingSelection(pointer, ringGeometry)
+                                            } else null
+                                            mediaSelected = slot
+                                            selected = if (slot != null) -1 else pieSelectionIndex(
+                                                pointer = pointer,
+                                                center = center,
+                                                count = items.size,
+                                                deadZonePx = deadZone,
+                                            )
+                                            val hoveredItem = if (slot == null) items.getOrNull(selected) else null
+                                            if (hoveredItem is PieItem.Folder && hoveredItem.children.isNotEmpty()) {
+                                                if (hoveredFolderId != hoveredItem.id) {
+                                                    folderDwellJob?.cancel()
+                                                    hoveredFolderId = hoveredItem.id
+                                                    val sliceAngle = -Math.PI / 2 + selected * (2 * Math.PI / items.size)
+                                                    val slicePos = Offset(
+                                                        center.x + pieRadius * cos(sliceAngle).toFloat(),
+                                                        center.y + pieRadius * sin(sliceAngle).toFloat(),
+                                                    )
+                                                    val targetFolder = hoveredItem
+                                                    folderDwellJob = scope.launch {
+                                                        delay(FOLDER_DWELL_MS)
+                                                        val r = currentSphereRadius.value
+                                                        activeOrbFolder = targetFolder
+                                                        activeOrbFolderSlots = orbFolderSlots(
+                                                            count = targetFolder.children.size,
+                                                            center = center,
+                                                            orbRadius = r,
+                                                            minIconPx = minFolderIconPx,
+                                                            maxIconPx = maxFolderIconPx,
+                                                        )
+                                                        activeOrbFolderSelected = -1
+                                                        orbFolder = targetFolder
+                                                        orbFolderSource = slicePos
+                                                        orbFolderSelected = -1
+                                                        selected = -1
+                                                        mediaSelected = null
+                                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    }
+                                                }
+                                            } else {
+                                                folderDwellJob?.cancel()
+                                                folderDwellJob = null
+                                                hoveredFolderId = null
+                                            }
+                                        } else {
+                                            val hit = orbFolderHitTest(
+                                                pointer = pointer,
+                                                center = center,
+                                                orbRadius = currentSphereRadius.value,
+                                                slots = activeOrbFolderSlots,
+                                                minHitRadiusPx = minFolderHitPx,
+                                            )
+                                            if (hit != activeOrbFolderSelected && hit >= 0) {
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                            activeOrbFolderSelected = hit
+                                            orbFolderSelected = hit
+                                        }
                                     }
                                     change.consume()
                                     if (!change.pressed) {
@@ -934,10 +1011,15 @@ internal object OrbHomeComponent : ScaffoldComponent() {
                                     }
                                 }
                             } finally {
+                                folderDwellJob?.cancel()
                                 orbPressed = false
                                 pieOpen = false
+                                orbFolder = null
+                                orbFolderSelected = -1
                             }
 
+                            val expandedFolder = activeOrbFolder
+                            val expandedChildIdx = activeOrbFolderSelected
                             val index = if (sleeping) -1 else selected
                             val mediaSlot = if (sleeping) null else mediaSelected
                             selected = -1
@@ -951,6 +1033,14 @@ internal object OrbHomeComponent : ScaffoldComponent() {
                                     viewConfiguration.longPressTimeoutMillis
 
                             when {
+                                // Folder had expanded inside the orb: activate selected child,
+                                // or return to idle when released without choosing one.
+                                expandedFolder != null -> {
+                                    tapCount = 0
+                                    aodLastTapUp = 0L
+                                    expandedFolder.children.getOrNull(expandedChildIdx)?.let { activate(it) }
+                                }
+
                                 // Dragged out to the media ring.
                                 mediaSlot != null && moved -> {
                                     tapCount = 0
@@ -1011,7 +1101,7 @@ internal object OrbHomeComponent : ScaffoldComponent() {
                     orbCenter = center,
                     orbRadius = sphereRadius,
                     shape = orbShape,
-                    fill = orbFill,
+                    fill = effectiveOrbFill,
                     playing = media.playing,
                     coverArt = if (mediaCoverArt) media.art else null,
                     trackKey = media.trackKey,
@@ -1021,6 +1111,7 @@ internal object OrbHomeComponent : ScaffoldComponent() {
                     pressed = orbPressed,
                     pokeCount = pokeCount,
                     greetCount = greetCount,
+                    suppressFace = orbFolder != null,
                     attention = {
                         // Direction to the watched finger, at full deflection once it is a few
                         // orb-widths away.
@@ -1046,23 +1137,42 @@ internal object OrbHomeComponent : ScaffoldComponent() {
                 }
 
                 if (pieOpen) {
-                    PieMenu(
-                        items = items,
-                        center = center,
-                        radiusPx = pieRadius,
-                        selectedIndex = selected,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    if (ringActive) {
-                        MediaRing(
-                            geometry = ringGeometry,
-                            selected = mediaSelected,
-                            playing = media.playing,
-                            rewindSeconds = rewindSeconds,
-                            forwardSeconds = forwardSeconds,
-                            accent = media.accent,
+                    if (pieMenuAlpha > 0.01f) {
+                        PieMenu(
+                            items = items,
+                            center = center,
+                            radiusPx = pieRadius,
+                            selectedIndex = selected,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = pieMenuAlpha },
+                        )
+                        if (ringActive) {
+                            MediaRing(
+                                geometry = ringGeometry,
+                                selected = mediaSelected,
+                                playing = media.playing,
+                                rewindSeconds = rewindSeconds,
+                                forwardSeconds = forwardSeconds,
+                                accent = media.accent,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer { alpha = pieMenuAlpha },
+                                aodActive = aodMode,
+                            )
+                        }
+                    }
+                    val activeFolder = orbFolder
+                    if (activeFolder != null) {
+                        OrbFolderInOrb(
+                            folder = activeFolder,
+                            sourceCenter = orbFolderSource,
+                            orbCenter = center,
+                            orbRadius = sphereRadius,
+                            orbShape = orbShape,
+                            orbFill = effectiveOrbFill,
+                            selectedIndex = orbFolderSelected,
                             modifier = Modifier.fillMaxSize(),
-                            aodActive = aodMode,
                         )
                     }
                 }
@@ -1115,6 +1225,9 @@ internal object OrbHomeComponent : ScaffoldComponent() {
                 val label = when {
                     pieOpen && mediaSelected != null -> ringGeometry.actions.getOrNull(mediaSelected!!)
                         ?.hoverLabel(media.playing, rewindSeconds, forwardSeconds, aod = aodMode)
+                    pieOpen && orbFolder != null && orbFolderSelected in (orbFolder?.children?.indices ?: IntRange.EMPTY) ->
+                        orbFolder?.children?.getOrNull(orbFolderSelected)?.label
+                    pieOpen && orbFolder != null -> orbFolder?.label
                     pieOpen && selected in items.indices -> items[selected].label
                     pieOpen && ringActive && media.title != null ->
                         listOfNotNull(media.title, media.artist).joinToString(" · ")
@@ -1334,3 +1447,4 @@ private fun replaceFolder(
 /** How long a skip from Orb's controls decides the direction of the next track flip. */
 private const val SkipMemoryMs = 4000L
 private const val AOD_REFRESH_MS = 5000L
+private const val FOLDER_DWELL_MS = 280L

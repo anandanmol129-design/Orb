@@ -52,8 +52,9 @@ import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.launcher.orb.BrushStrokeBuffers
 import de.mm20.launcher2.ui.launcher.orb.SearchBarBrushWidth
 import de.mm20.launcher2.ui.launcher.orb.SearchBarCornerRadius
-import de.mm20.launcher2.ui.launcher.orb.drawBrushRoundRect
+import de.mm20.launcher2.ui.launcher.orb.drawThemedRoundRectOutline
 import de.mm20.launcher2.ui.layout.BottomReversed
+import de.mm20.launcher2.ui.theme.LocalOrbTheme
 import de.mm20.launcher2.ui.theme.transparency.transparency
 
 @Composable
@@ -147,9 +148,15 @@ fun SearchBar(
         else 1f
     }
 
+    val orbTheme = LocalOrbTheme.current
     val brushBuffers = remember { BrushStrokeBuffers() }
+    val cornerRadiusDp = if (orbTheme.syncEnabled && orbTheme.cardCornerRadiusDp != null) {
+        orbTheme.cardCornerRadiusDp.dp
+    } else {
+        SearchBarCornerRadius
+    }
     val cardShape = if (orbBrushOutlineColor != null) {
-        RoundedCornerShape(SearchBarCornerRadius)
+        RoundedCornerShape(cornerRadiusDp)
     } else {
         MaterialTheme.shapes.medium
     }
@@ -169,13 +176,20 @@ fun SearchBar(
             if (orbBrushOutlineColor != null && !hideContainer) {
                 base.drawWithContent {
                     drawContent()
-                    val cornerPx = minOf(size.height * 0.5f, SearchBarCornerRadius.toPx())
-                    drawBrushRoundRect(
+                    val cornerPx = minOf(size.height * 0.5f, cornerRadiusDp.toPx())
+                    val strokeWidthPx = if (orbTheme.syncEnabled) {
+                        orbTheme.searchBarStrokeWidthDp.dp.toPx()
+                    } else {
+                        SearchBarBrushWidth.toPx()
+                    }
+                    drawThemedRoundRectOutline(
                         rect = Rect(0f, 0f, size.width, size.height),
                         cornerRadius = cornerPx,
+                        style = orbTheme.outlineStyle,
                         color = orbBrushOutlineColor,
-                        baseWidth = SearchBarBrushWidth.toPx(),
+                        baseWidth = strokeWidthPx,
                         buffers = brushBuffers,
+                        shadowColor = orbTheme.outlineShadowColor,
                     )
                 }
             } else {
@@ -188,6 +202,7 @@ fun SearchBar(
         shape = cardShape,
         backgroundOpacity = if (hideContainer) 0f else backgroundOpacity,
         elevation = if (hideContainer) 0.dp else elevation,
+        drawThemeOutline = orbBrushOutlineColor == null,
     ) {
         CompositionLocalProvider(
             LocalContentColor provides contentColor

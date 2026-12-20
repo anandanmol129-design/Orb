@@ -380,6 +380,50 @@ class UiSettings internal constructor(
         }
     }
 
+    val dockColumns
+        get() = launcherDataStore.data.map {
+            it.homeScreenDockColumns
+        }.distinctUntilChanged()
+
+    fun setDockColumns(columns: Int) {
+        launcherDataStore.update {
+            it.copy(homeScreenDockColumns = columns)
+        }
+    }
+
+    val dockAutoApps
+        get() = launcherDataStore.data.map {
+            it.homeScreenDockAutoApps
+        }.distinctUntilChanged()
+
+    fun setDockAutoApps(autoApps: Boolean) {
+        launcherDataStore.update {
+            it.copy(homeScreenDockAutoApps = autoApps)
+        }
+    }
+
+    val dockApps
+        get() = launcherDataStore.data.map {
+            it.homeScreenDockApps
+        }.distinctUntilChanged()
+
+    fun setDockApps(apps: List<String>) {
+        launcherDataStore.update {
+            it.copy(homeScreenDockApps = apps)
+        }
+    }
+
+    val orbThemePreset
+        get() = launcherDataStore.data.map {
+            it.orbThemePreset
+        }.distinctUntilChanged()
+
+    fun setOrbThemePreset(preset: de.mm20.launcher2.preferences.OrbThemePreset) {
+        launcherDataStore.update {
+            it.copy(orbThemePreset = preset)
+        }
+    }
+
     val homeScreenWidgets
         get() = launcherDataStore.data.map {
             it.homeScreenWidgets

@@ -2,6 +2,7 @@ package de.mm20.launcher2.ui.settings.homescreen
 
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,33 +10,52 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
@@ -43,6 +63,9 @@ import de.mm20.launcher2.preferences.SearchBarColors
 import de.mm20.launcher2.preferences.SearchBarStyle
 import de.mm20.launcher2.preferences.SystemBarColors
 import de.mm20.launcher2.preferences.WallpaperType
+import de.mm20.launcher2.search.Application
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.component.DismissableBottomSheet
 import de.mm20.launcher2.ui.component.SearchBar
@@ -74,6 +97,11 @@ fun HomescreenSettingsScreen() {
 
     val dock by viewModel.dock.collectAsStateWithLifecycle(null)
     val dockRows by viewModel.dockRows.collectAsStateWithLifecycle(1)
+    val dockColumns by viewModel.dockColumns.collectAsStateWithLifecycle(5)
+    val dockAutoApps by viewModel.dockAutoApps.collectAsStateWithLifecycle(true)
+    val dockApps by viewModel.dockApps.collectAsStateWithLifecycle(emptyList())
+    val installedApps by viewModel.installedApps.collectAsStateWithLifecycle(emptyList())
+    var showDockAppPicker by remember { mutableStateOf(false) }
     val fixedRotation by viewModel.fixedRotation.collectAsStateWithLifecycle(null)
     val editButton by viewModel.widgetEditButton.collectAsStateWithLifecycle(null)
     val searchBarStyle by viewModel.searchBarStyle.collectAsStateWithLifecycle(null)
@@ -138,15 +166,40 @@ fun HomescreenSettingsScreen() {
                     },
                 )
                 AnimatedVisibility(dock == true) {
-                    SliderPreference(
-                        title = stringResource(R.string.preference_clockwidget_dock_rows),
-                        value = dockRows,
-                        min = 1,
-                        max = 4,
-                        onValueChanged = {
-                            viewModel.setDockRows(it)
-                        }
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        DockAppsPreference(
+                            dockAppKeys = dockApps,
+                            installedApps = installedApps,
+                            onAddClick = { showDockAppPicker = true },
+                            onRemoveApp = { viewModel.removeDockApp(it) },
+                        )
+                        SwitchPreference(
+                            title = stringResource(R.string.preference_clockwidget_dock_auto_apps),
+                            summary = stringResource(R.string.preference_clockwidget_dock_auto_apps_summary),
+                            value = dockAutoApps,
+                            onValueChanged = {
+                                viewModel.setDockAutoApps(it)
+                            },
+                        )
+                        SliderPreference(
+                            title = stringResource(R.string.preference_clockwidget_dock_columns),
+                            value = dockColumns,
+                            min = 1,
+                            max = 10,
+                            onValueChanged = {
+                                viewModel.setDockColumns(it)
+                            },
+                        )
+                        SliderPreference(
+                            title = stringResource(R.string.preference_clockwidget_dock_rows),
+                            value = dockRows,
+                            min = 1,
+                            max = 4,
+                            onValueChanged = {
+                                viewModel.setDockRows(it)
+                            },
+                        )
+                    }
                 }
                 SwitchPreference(
                     title = stringResource(id = R.string.preference_edit_button),
@@ -374,6 +427,15 @@ fun HomescreenSettingsScreen() {
         expanded = viewModel.showClockWidgetSheet,
         onDismiss = { viewModel.showClockWidgetSheet = false }
     )
+
+    if (showDockAppPicker) {
+        DockAppPickerDialog(
+            apps = installedApps,
+            selectedKeys = remember(dockApps) { dockApps.toSet() },
+            onToggleApp = { viewModel.toggleDockApp(it) },
+            onDismiss = { showDockAppPicker = false },
+        )
+    }
 }
 
 @Composable
@@ -528,6 +590,276 @@ fun SearchBarStylePreference(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DockAppsPreference(
+    dockAppKeys: List<String>,
+    installedApps: List<Application>,
+    onAddClick: () -> Unit,
+    onRemoveApp: (String) -> Unit,
+) {
+    val resolvedApps = remember(dockAppKeys, installedApps) {
+        if (dockAppKeys.isEmpty()) emptyList()
+        else {
+            val byKey = installedApps.associateBy { it.key }
+            dockAppKeys.mapNotNull { byKey[it] }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                MaterialTheme.colorScheme.surfaceContainerLow,
+                MaterialTheme.shapes.extraSmall,
+            )
+            .padding(vertical = 12.dp),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+            Text(
+                text = stringResource(R.string.preference_clockwidget_dock_apps),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                text = stringResource(R.string.preference_clockwidget_dock_apps_summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            items(resolvedApps, key = { it.key }) { app ->
+                DockAppChip(
+                    app = app,
+                    onClick = { onRemoveApp(app.key) },
+                )
+            }
+            item(key = "add_dock_app") {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .width(56.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onAddClick)
+                        .padding(vertical = 2.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.add_24px),
+                            contentDescription = stringResource(R.string.preference_clockwidget_dock_add_app),
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.preference_clockwidget_dock_add_app),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DockAppChip(
+    app: Application,
+    onClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    val icon by produceState<ImageBitmap?>(null, app.componentName) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                context.packageManager.getActivityIcon(app.componentName)
+            }.getOrNull()?.toBitmap(96, 96)?.asImageBitmap()
+        }
+    }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(56.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 2.dp),
+    ) {
+        Box(modifier = Modifier.size(48.dp)) {
+            val bitmap = icon
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = app.label,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(14.dp)),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = app.label.take(1).uppercase(),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.errorContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.close_24px),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.size(12.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = app.label,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun DockAppPickerDialog(
+    apps: List<Application>,
+    selectedKeys: Set<String>,
+    onToggleApp: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(apps, query) {
+        if (query.isBlank()) apps
+        else apps.filter { it.label.contains(query, ignoreCase = true) }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(android.R.string.ok))
+            }
+        },
+        title = {
+            Text(stringResource(R.string.preference_clockwidget_dock_picker_title))
+        },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text(stringResource(R.string.search_bar_placeholder)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(modifier = Modifier.heightIn(max = 400.dp)) {
+                    items(filtered, key = { it.key }) { app ->
+                        val isSelected = app.key in selectedKeys
+                        DockPickerRow(
+                            app = app,
+                            selected = isSelected,
+                            onClick = { onToggleApp(app.key) },
+                        )
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun DockPickerRow(
+    app: Application,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    val icon by produceState<ImageBitmap?>(null, app.componentName) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                context.packageManager.getActivityIcon(app.componentName)
+            }.getOrNull()?.toBitmap(64, 64)?.asImageBitmap()
+        }
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+    ) {
+        val bitmap = icon
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = null,
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(8.dp)),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = app.label.take(1).uppercase(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = app.label,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+            Icon(
+                painter = painterResource(R.drawable.check_24px),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }

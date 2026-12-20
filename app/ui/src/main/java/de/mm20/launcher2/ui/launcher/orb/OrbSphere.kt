@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import de.mm20.launcher2.orb.OrbFill
 import de.mm20.launcher2.orb.OrbShape
+import de.mm20.launcher2.ui.theme.LocalOrbTheme
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -107,8 +108,10 @@ fun OrbSphere(
     pressed: Boolean = false,
     pokeCount: Int = 0,
     greetCount: Int = 0,
+    suppressFace: Boolean = false,
     attention: () -> Offset? = { null },
 ) {
+    val orbTheme = LocalOrbTheme.current
     val transition = rememberInfiniteTransition(label = "orb")
 
     // Slow clock: idle drift, thinking rock, sleep sway.
@@ -365,7 +368,13 @@ fun OrbSphere(
         label = "groove",
     )
 
-    val baseInk = if (fill == OrbFill.Outline) Color.White else Color(0xFF17181C)
+    val baseInk = if (orbTheme.syncEnabled && orbTheme.orbInkColor != null) {
+        orbTheme.orbInkColor
+    } else if (fill == OrbFill.Outline) {
+        Color.White
+    } else {
+        Color(0xFF17181C)
+    }
 
     // Music visualizer. [vis] fades the reactive edge in while something plays and the orb is
     // idle or showing its menu; [levels] are the per-band edge heights, eased every frame
@@ -508,9 +517,14 @@ fun OrbSphere(
     val raceSwept = remember { Path() }
     val raceLane = remember { Path() }
     val rim by animateColorAsState(
-        targetValue = accent ?: Color.White,
+        targetValue = accent ?: if (orbTheme.syncEnabled) orbTheme.outlineColor else Color.White,
         animationSpec = tween(600),
         label = "rim",
+    )
+    val faceSuppress by animateFloatAsState(
+        targetValue = if (suppressFace) 1f else 0f,
+        animationSpec = tween(160),
+        label = "faceSuppress",
     )
 
     Canvas(modifier) {
@@ -677,40 +691,52 @@ fun OrbSphere(
                 }
                 when {
                     isSleep -> {
-                        // Sleeping: a transparent outline with a delicate brush edge, so the
+                        // Sleeping: a transparent outline with a delicate edge, so the
                         // assistant reads as "off" while the wallpaper stays visible through the centre.
-                        drawBrushStroke(
+                        drawThemedOutline(
                             path = bodyPath,
-                            color = Color(0xFFAFB0B8),
+                            style = orbTheme.outlineStyle,
+                            color = if (orbTheme.syncEnabled) orbTheme.outlineColor.copy(alpha = 0.55f) else Color(0xFFAFB0B8),
                             baseWidth = orbBrushStrokeWidth(r, fill, isSleep = true),
                             buffers = brushBuffers,
+                            shadowColor = orbTheme.outlineShadowColor,
                         )
                     }
                     fill == OrbFill.Outline -> {
-                        // Hollow body: an organic, uneven-thickness paintbrush stroke so the
-                        // wallpaper shows through the centre.
-                        drawBrushStroke(
+                        // Hollow body: themed outline stroke so the wallpaper shows through the centre.
+                        drawThemedOutline(
                             path = bodyPath,
+                            style = orbTheme.outlineStyle,
                             color = rim,
                             baseWidth = orbBrushStrokeWidth(r, fill, isSleep = false),
                             buffers = brushBuffers,
+                            shadowColor = orbTheme.outlineShadowColor,
                         )
                     }
                     else -> {
-                        // Matte white body with the faintest top-left shading for volume.
-                        drawPath(
+                        // Matte white (or theme-tinted) body with the faintest top-left shading for volume.
+                        if (orbTheme.syncEnabled && orbTheme.orbBodyColor != null) {
+                            drawPath(
+                                path = bodyPath,
+                                color = orbTheme.orbBodyColor,
+                            )
+                        } else {
+                            drawPath(
+                                path = bodyPath,
+                                brush = Brush.radialGradient(
+                                    colors = BodyColors,
+                                    center = body + Offset(-r * 0.25f, -r * 0.3f),
+                                    radius = r * 1.8f,
+                                ),
+                            )
+                        }
+                        drawThemedOutline(
                             path = bodyPath,
-                            brush = Brush.radialGradient(
-                                colors = BodyColors,
-                                center = body + Offset(-r * 0.25f, -r * 0.3f),
-                                radius = r * 1.8f,
-                            ),
-                        )
-                        drawBrushStroke(
-                            path = bodyPath,
-                            color = Color.White,
+                            style = orbTheme.outlineStyle,
+                            color = if (orbTheme.syncEnabled) orbTheme.outlineColor else Color.White,
                             baseWidth = orbBrushStrokeWidth(r, fill, isSleep = false),
                             buffers = brushBuffers,
+                            shadowColor = orbTheme.outlineShadowColor,
                         )
                     }
                 }
@@ -762,18 +788,20 @@ fun OrbSphere(
                                 center = body,
                             )
                         }
-                        drawBrushStroke(
+                        drawThemedOutline(
                             path = bodyPath,
+                            style = orbTheme.outlineStyle,
                             color = rim,
                             baseWidth = maxOf(r * 0.055f, 2.2f),
                             buffers = brushBuffers,
                             alpha = showSide,
+                            shadowColor = orbTheme.outlineShadowColor,
                         )
                     }
 
                     // The face is sucked into the centre as the art arrives, and grows back out of it
                     // when the art leaves.
-                    val faceScale = 1f - showSide
+                    val faceScale = (1f - showSide) * (1f - faceSuppress)
                     if (!isSleep && faceScale > 0.01f) {
                         val faceLayer = faceScale < 0.99f
                         if (faceLayer) {

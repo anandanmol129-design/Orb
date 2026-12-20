@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.settings.orb
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.BoxWithConstraints
 import android.Manifest
@@ -79,6 +80,9 @@ import de.mm20.launcher2.orb.MediaSkipOptions
 import de.mm20.launcher2.orb.OrbFill
 import de.mm20.launcher2.permissions.PermissionGroup
 import de.mm20.launcher2.permissions.PermissionsManager
+import de.mm20.launcher2.preferences.OrbThemePreset
+import de.mm20.launcher2.preferences.ui.UiSettings
+import de.mm20.launcher2.ui.settings.appearance.OrbThemePickerRow
 import androidx.appcompat.app.AppCompatActivity
 import android.content.ContextWrapper
 import de.mm20.launcher2.orb.OrbShape
@@ -108,6 +112,8 @@ fun OrbSettingsScreen(
     val voiceSettings: VoiceSettings = koinInject()
     val pieRepository: PieRepository = koinInject()
     val appRepository: AppRepository = koinInject()
+    val uiSettings: UiSettings = koinInject()
+    val orbThemePreset by uiSettings.orbThemePreset.collectAsState(initial = OrbThemePreset.Default)
     val context = LocalContext.current
     var isDefaultAssistant by remember {
         mutableStateOf(
@@ -446,6 +452,26 @@ fun OrbSettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                    }
+                }
+            }
+
+            item { SectionTitle(stringResource(R.string.preference_category_orb_themes)) }
+            item {
+                OutlinedCard {
+                    Column(Modifier.padding(vertical = 16.dp)) {
+                        Text(
+                            text = stringResource(R.string.preference_orb_theme_summary),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                        Spacer(Modifier.size(12.dp))
+                        OrbThemePickerRow(
+                            selected = orbThemePreset,
+                            onSelect = { uiSettings.setOrbThemePreset(it) },
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                        )
                     }
                 }
             }

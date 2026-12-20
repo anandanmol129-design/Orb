@@ -12,6 +12,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import de.mm20.launcher2.applications.AppRepository
 import de.mm20.launcher2.ktx.isAtLeastApiLevel
 import de.mm20.launcher2.preferences.GestureAction
 import de.mm20.launcher2.preferences.ScreenOrientation
@@ -35,6 +36,7 @@ class HomescreenSettingsScreenVM(
     private val uiSettings: UiSettings,
     private val clockWidgetSettings: ClockWidgetSettings,
     private val gestureSettings: GestureSettings,
+    private val appRepository: AppRepository,
 ) : ViewModel() {
 
     var showClockWidgetSheet by mutableStateOf(false)
@@ -147,6 +149,47 @@ class HomescreenSettingsScreenVM(
         uiSettings.setDockRows(rows)
     }
 
+    val dockColumns = uiSettings.dockColumns
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), 5)
+
+    fun setDockColumns(columns: Int) {
+        uiSettings.setDockColumns(columns)
+    }
+
+    val dockAutoApps = uiSettings.dockAutoApps
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), true)
+
+    fun setDockAutoApps(autoApps: Boolean) {
+        uiSettings.setDockAutoApps(autoApps)
+    }
+
+    val dockApps = uiSettings.dockApps
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
+
+    val installedApps = appRepository.findMany()
+        .map { apps -> apps.sortedBy { it.label.lowercase() } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
+
+    fun addDockApp(key: String) {
+        val current = dockApps.value
+        if (key !in current) {
+            uiSettings.setDockApps(current + key)
+        }
+    }
+
+    fun removeDockApp(key: String) {
+        uiSettings.setDockApps(dockApps.value.filter { it != key })
+    }
+
+    fun toggleDockApp(key: String) {
+        val current = dockApps.value
+        if (key in current) {
+            uiSettings.setDockApps(current.filter { it != key })
+        } else {
+            uiSettings.setDockApps(current + key)
+        }
+    }
+
     val fixedRotation = uiSettings.orientation.map { it != ScreenOrientation.Auto }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
 
@@ -202,6 +245,7 @@ class HomescreenSettingsScreenVM(
                     uiSettings = get(),
                     clockWidgetSettings = get(),
                     gestureSettings = get(),
+                    appRepository = get(),
                 )
             }
         }

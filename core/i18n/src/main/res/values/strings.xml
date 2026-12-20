@@ -727,6 +727,16 @@
     <string name="preference_clockwidget_favorites_part">Dock</string>
     <string name="preference_clockwidget_favorites_part_summary">Show pinned items in dock</string>
     <string name="preference_clockwidget_dock_rows">Dock rows</string>
+    <string name="preference_clockwidget_dock_columns">Dock apps per row</string>
+    <string name="preference_clockwidget_dock_auto_apps">Add most used apps</string>
+    <string name="preference_clockwidget_dock_auto_apps_summary">Automatically fill remaining dock slots with most used apps</string>
+    <string name="preference_clockwidget_dock_apps">Dock apps</string>
+    <string name="preference_clockwidget_dock_apps_summary">Tap an app to remove, or + to add</string>
+    <string name="preference_clockwidget_dock_add_app">Add</string>
+    <string name="preference_clockwidget_dock_picker_title">Add dock apps</string>
+    <string name="preference_category_orb_themes">Synced themes</string>
+    <string name="preference_orb_theme">Synced theme</string>
+    <string name="preference_orb_theme_summary">Sync outline of orb, search bar, widgets, icons, font and clock</string>
     <string name="preference_clockwidget_music_part">Media</string>
     <string name="preference_clockwidget_music_part_summary">Show media controls when there is an active media session</string>
     <string name="preference_clockwidget_battery_part">Battery</string>

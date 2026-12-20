@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import de.mm20.launcher2.orb.OrbFill
 import de.mm20.launcher2.orb.OrbShape
+import de.mm20.launcher2.ui.theme.LocalOrbTheme
+import de.mm20.launcher2.ui.theme.OrbOutlineStyle
 
 /**
  * Snapshot of the orb's home-screen geometry and appearance, used to seamlessly stretch and morph
@@ -31,6 +33,10 @@ internal data class OrbMorphAnchor(
     val fill: OrbFill,
     val rimColor: Color,
     val isSleeping: Boolean,
+    val outlineStyle: OrbOutlineStyle = OrbOutlineStyle.Brush,
+    val outlineShadowColor: Color = Color.Black,
+    val bodyColor: Color? = null,
+    val inkColor: Color? = null,
 )
 
 /**
@@ -42,8 +48,9 @@ internal val SearchBarCornerRadius = 24.dp
 
 /** Stroke color shared by the morphing orb and the settled search bar outline. */
 internal fun orbSearchBarStrokeColor(anchor: OrbMorphAnchor): Color = when {
-    anchor.isSleeping -> Color.White.copy(alpha = 0.7f)
+    anchor.isSleeping -> anchor.rimColor.copy(alpha = 0.7f)
     anchor.fill == OrbFill.Outline -> anchor.rimColor
+    anchor.outlineStyle != OrbOutlineStyle.Brush || anchor.bodyColor != null -> anchor.rimColor
     else -> Color.White
 }
 
@@ -66,22 +73,26 @@ internal fun OrbSearchIcon(
         val outlineColor = orbSearchBarStrokeColor(anchor)
         val faceInk: Color
         if (anchor.fill == OrbFill.Outline || anchor.isSleeping) {
-            drawBrushStroke(
+            drawThemedOutline(
                 path = bodyPath,
+                style = anchor.outlineStyle,
                 color = outlineColor,
                 baseWidth = maxOf(r * 0.22f, 2f),
                 buffers = brushBuffers,
+                shadowColor = anchor.outlineShadowColor,
             )
-            faceInk = contentColor
+            faceInk = anchor.inkColor ?: contentColor
         } else {
-            drawPath(path = bodyPath, color = Color.White)
-            drawBrushStroke(
+            drawPath(path = bodyPath, color = anchor.bodyColor ?: Color.White)
+            drawThemedOutline(
                 path = bodyPath,
-                color = Color.White,
+                style = anchor.outlineStyle,
+                color = outlineColor,
                 baseWidth = maxOf(r * 0.14f, 1.5f),
                 buffers = brushBuffers,
+                shadowColor = anchor.outlineShadowColor,
             )
-            faceInk = Color(0xFF17181C)
+            faceInk = anchor.inkColor ?: Color(0xFF17181C)
         }
 
         val eyeDx = r * if (anchor.shape == OrbShape.Triangle) 0.28f else 0.36f
@@ -134,6 +145,7 @@ internal fun OrbSearchMorphOverlay(
     surfaceColor: Color,
     modifier: Modifier = Modifier,
 ) {
+    val orbTheme = LocalOrbTheme.current
     val buffers = remember { BrushStrokeBuffers() }
     val targetPath = remember { Path() }
 
@@ -147,7 +159,12 @@ internal fun OrbSearchMorphOverlay(
             return@Canvas
         }
 
-        val cornerR = minOf(targetRect.height * 0.5f, SearchBarCornerRadius.toPx())
+        val targetCornerDp = if (orbTheme.syncEnabled && orbTheme.cardCornerRadiusDp != null) {
+            orbTheme.cardCornerRadiusDp.dp
+        } else {
+            SearchBarCornerRadius
+        }
+        val cornerR = minOf(targetRect.height * 0.5f, targetCornerDp.toPx())
         targetPath.rewind()
         targetPath.addRoundRect(
             RoundRect(targetRect, CornerRadius(cornerR, cornerR))
@@ -172,7 +189,8 @@ internal fun OrbSearchMorphOverlay(
 
         val fillPath = buildSmoothContourPath(buffers.workX, buffers.workY, buffers.fillPath)
         if (anchor.fill == OrbFill.Filled && !anchor.isSleeping) {
-            val bodyFill = lerp(Color(0xFFF5F5F8), surfaceColor, easeInOutCubic(p))
+            val startFill = anchor.bodyColor ?: Color(0xFFF5F5F8)
+            val bodyFill = lerp(startFill, surfaceColor, easeInOutCubic(p))
             drawPath(path = fillPath, color = bodyFill)
         } else {
             val bgAlpha = ((p - 0.3f) / 0.7f).coerceIn(0f, 1f)
@@ -185,11 +203,21 @@ internal fun OrbSearchMorphOverlay(
         }
 
         val startWidth = orbBrushStrokeWidth(anchor.radius, anchor.fill, anchor.isSleeping)
-        val endWidth = SearchBarBrushWidth.toPx()
+        val endWidth = if (orbTheme.syncEnabled) {
+            orbTheme.searchBarStrokeWidthDp.dp.toPx()
+        } else {
+            SearchBarBrushWidth.toPx()
+        }
         val strokeWidth = startWidth + (endWidth - startWidth) * ty
         val strokeColor = orbSearchBarStrokeColor(anchor)
-        val strokePath = buildBrushStrokePath(buffers.workX, buffers.workY, strokeWidth, buffers)
-        drawPath(path = strokePath, color = strokeColor)
+        drawThemedOutline(
+            path = fillPath,
+            style = anchor.outlineStyle,
+            color = strokeColor,
+            baseWidth = strokeWidth,
+            buffers = buffers,
+            shadowColor = anchor.outlineShadowColor,
+        )
 
         // Gently dissolve the orb's eyes as it begins stretching out.
         val faceAlpha = (1f - p * 4.5f).coerceIn(0f, 1f)
@@ -199,7 +227,7 @@ internal fun OrbSearchMorphOverlay(
             val eyeYOffset = r * if (anchor.shape == OrbShape.Triangle) 0.22f else -0.05f
             val cx = anchor.center.x + (targetRect.center.x - anchor.center.x) * tx
             val cy = anchor.center.y + (targetRect.center.y - anchor.center.y) * ty
-            val ink = if (anchor.fill == OrbFill.Outline) Color.White else Color(0xFF17181C)
+            val ink = anchor.inkColor ?: if (anchor.fill == OrbFill.Outline) Color.White else Color(0xFF17181C)
             val er = r * 0.11f * (0.6f + 0.4f * faceAlpha)
             for (s in MorphEyeSigns) {
                 drawOval(

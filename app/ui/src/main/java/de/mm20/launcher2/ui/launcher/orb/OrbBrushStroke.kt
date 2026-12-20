@@ -4,12 +4,21 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.lerp
 import de.mm20.launcher2.orb.OrbFill
+import de.mm20.launcher2.ui.theme.OrbOutlineStyle
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -239,6 +248,186 @@ internal fun DrawScope.drawBrushRoundRect(
         baseWidth = baseWidth,
         buffers = buffers,
         alpha = alpha,
+    )
+}
+
+/**
+ * Draws a closed [path] outline using the active theme's [OrbOutlineStyle].
+ */
+internal fun DrawScope.drawThemedOutline(
+    path: Path,
+    style: OrbOutlineStyle,
+    color: Color,
+    baseWidth: Float,
+    buffers: BrushStrokeBuffers,
+    alpha: Float = 1f,
+    shadowColor: Color = Color.Black,
+) {
+    if (baseWidth <= 0f || alpha <= 0.001f) return
+    when (style) {
+        OrbOutlineStyle.Brush -> {
+            drawBrushStroke(
+                path = path,
+                color = color,
+                baseWidth = baseWidth,
+                buffers = buffers,
+                alpha = alpha,
+            )
+        }
+
+        OrbOutlineStyle.Technical -> {
+            drawPath(
+                path = path,
+                color = color,
+                alpha = alpha,
+                style = Stroke(width = baseWidth, cap = StrokeCap.Square, join = StrokeJoin.Miter),
+            )
+            val bounds = path.getBounds()
+            val minDim = minOf(bounds.width, bounds.height)
+            if (minDim > baseWidth * 4f) {
+                val insetScale = ((minDim - baseWidth * 4.5f) / minDim.coerceAtLeast(1f))
+                    .coerceIn(0.78f, 0.96f)
+                scale(insetScale, insetScale, pivot = bounds.center) {
+                    drawPath(
+                        path = path,
+                        color = color,
+                        alpha = alpha * 0.55f,
+                        style = Stroke(
+                            width = maxOf(baseWidth * 0.55f, 1f),
+                            pathEffect = PathEffect.dashPathEffect(
+                                floatArrayOf(baseWidth * 3.5f, baseWidth * 2.5f)
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+
+        OrbOutlineStyle.NeonGlow -> {
+            drawPath(
+                path = path,
+                color = color,
+                alpha = alpha * 0.14f,
+                style = Stroke(
+                    width = baseWidth * 4.6f,
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                ),
+            )
+            drawPath(
+                path = path,
+                color = color,
+                alpha = alpha * 0.30f,
+                style = Stroke(
+                    width = baseWidth * 2.4f,
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                ),
+            )
+            drawPath(
+                path = path,
+                color = lerp(color, Color.White, 0.35f),
+                alpha = alpha,
+                style = Stroke(
+                    width = baseWidth,
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                ),
+            )
+        }
+
+        OrbOutlineStyle.Chalk -> {
+            drawBrushStroke(
+                path = path,
+                color = color,
+                baseWidth = baseWidth * 0.85f,
+                buffers = buffers,
+                alpha = alpha * 0.92f,
+            )
+            translate(left = baseWidth * 0.45f, top = -baseWidth * 0.35f) {
+                drawPath(
+                    path = path,
+                    color = color,
+                    alpha = alpha * 0.42f,
+                    style = Stroke(
+                        width = maxOf(baseWidth * 0.45f, 1.1f),
+                        pathEffect = PathEffect.dashPathEffect(
+                            floatArrayOf(
+                                baseWidth * 5f,
+                                baseWidth * 1.4f,
+                                baseWidth * 2.5f,
+                                baseWidth * 1.2f,
+                            )
+                        ),
+                    ),
+                )
+            }
+        }
+
+        OrbOutlineStyle.Brutalist -> {
+            val off = maxOf(baseWidth * 1.15f, 3f)
+            translate(left = off, top = off) {
+                drawPath(
+                    path = path,
+                    color = shadowColor,
+                    alpha = alpha * 0.85f,
+                    style = Stroke(width = baseWidth, cap = StrokeCap.Square, join = StrokeJoin.Miter),
+                )
+            }
+            drawPath(
+                path = path,
+                color = color,
+                alpha = alpha,
+                style = Stroke(width = baseWidth, cap = StrokeCap.Square, join = StrokeJoin.Miter),
+            )
+        }
+
+        OrbOutlineStyle.SpecularGlass -> {
+            val bounds = path.getBounds()
+            val rimBrush = Brush.linearGradient(
+                colors = listOf(
+                    color.copy(alpha = 0.85f * alpha),
+                    color.copy(alpha = 0.22f * alpha),
+                    color.copy(alpha = 0.55f * alpha),
+                ),
+                start = bounds.topLeft,
+                end = bounds.bottomRight,
+            )
+            drawPath(
+                path = path,
+                brush = rimBrush,
+                style = Stroke(width = baseWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+        }
+    }
+}
+
+/**
+ * Draws a rounded-rectangle perimeter using the active theme's [OrbOutlineStyle].
+ */
+internal fun DrawScope.drawThemedRoundRectOutline(
+    rect: Rect,
+    cornerRadius: Float,
+    style: OrbOutlineStyle,
+    color: Color,
+    baseWidth: Float,
+    buffers: BrushStrokeBuffers,
+    alpha: Float = 1f,
+    shadowColor: Color = Color.Black,
+) {
+    if (rect.width <= 0f || rect.height <= 0f || baseWidth <= 0f || alpha <= 0.001f) return
+    buffers.fillPath.rewind()
+    buffers.fillPath.addRoundRect(
+        RoundRect(rect, CornerRadius(cornerRadius, cornerRadius))
+    )
+    drawThemedOutline(
+        path = buffers.fillPath,
+        style = style,
+        color = color,
+        baseWidth = baseWidth,
+        buffers = buffers,
+        alpha = alpha,
+        shadowColor = shadowColor,
     )
 }
 

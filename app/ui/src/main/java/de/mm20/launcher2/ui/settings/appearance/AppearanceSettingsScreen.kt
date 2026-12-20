@@ -2,15 +2,26 @@ package de.mm20.launcher2.ui.settings.appearance
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import de.mm20.launcher2.ktx.isAtLeastApiLevel
 import de.mm20.launcher2.preferences.ColorScheme
+import de.mm20.launcher2.preferences.OrbThemePreset
 import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.component.preferences.ListPreference
 import de.mm20.launcher2.ui.component.preferences.Preference
@@ -36,6 +47,7 @@ fun AppearanceSettingsScreen() {
     val shapeThemeName by viewModel.shapeThemeName.collectAsStateWithLifecycle(null)
     val transparencyThemeName by viewModel.transparencyThemeName.collectAsStateWithLifecycle(null)
     val compatModeColors by viewModel.compatModeColors.collectAsState()
+    val orbThemePreset by viewModel.orbThemePreset.collectAsStateWithLifecycle(OrbThemePreset.Default)
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         if (it == null) {
@@ -45,6 +57,31 @@ fun AppearanceSettingsScreen() {
     }
 
     PreferenceScreen(title = stringResource(id = R.string.preference_screen_appearance)) {
+        item {
+            PreferenceCategory(title = stringResource(id = R.string.preference_category_orb_themes)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            MaterialTheme.colorScheme.surfaceContainerLow,
+                            MaterialTheme.shapes.extraSmall,
+                        )
+                        .padding(vertical = 12.dp),
+                ) {
+                    Text(
+                        text = stringResource(id = R.string.preference_orb_theme_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OrbThemePickerRow(
+                        selected = orbThemePreset,
+                        onSelect = viewModel::setOrbThemePreset,
+                    )
+                }
+            }
+        }
         item {
             PreferenceCategory {
                 val theme by viewModel.colorScheme.collectAsState()

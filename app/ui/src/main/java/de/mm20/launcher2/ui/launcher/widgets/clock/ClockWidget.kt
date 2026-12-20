@@ -79,6 +79,7 @@ import de.mm20.launcher2.ui.launcher.wallpaper.depth.depthForeground
 import de.mm20.launcher2.ui.launcher.wallpaper.depth.reportClockPlacement
 import de.mm20.launcher2.ui.locals.LocalPreferDarkContentOverWallpaper
 import de.mm20.launcher2.ui.locals.LocalTimeFormat
+import de.mm20.launcher2.ui.theme.LocalOrbTheme
 import de.mm20.launcher2.ui.settings.clockwidget.ClockWidgetSettingsScreenVM
 import de.mm20.launcher2.ui.utils.isTwentyFourHours
 import org.koin.compose.koinInject
@@ -98,15 +99,17 @@ fun ClockWidget(
     val size by viewModel.size.collectAsState()
     val time = LocalTime.current
 
+    val orbTheme = LocalOrbTheme.current
+    val effectiveClockStyle = orbTheme.clockStyleOverride ?: clockStyle
+
     val darkColors =
         color == ClockWidgetColors.Auto && LocalPreferDarkContentOverWallpaper.current || color == ClockWidgetColors.Dark
 
-    val contentColor =
-        if (darkColors) {
-            Color(0, 0, 0, 180)
-        } else {
-            Color.White
-        }
+    val contentColor = orbTheme.clockColorOverride ?: if (darkColors) {
+        Color(0, 0, 0, 180)
+    } else {
+        Color.White
+    }
 
     LaunchedEffect(time) {
         viewModel.updateTime(time)
@@ -177,7 +180,7 @@ fun ClockWidget(
                             ) {
                                 Box(
                                     modifier = Modifier.clickable(
-                                        enabled = clockStyle !is ClockWidgetStyle.Empty,
+                                        enabled = effectiveClockStyle !is ClockWidgetStyle.Empty,
                                         indication = null,
                                         interactionSource = remember { MutableInteractionSource() }
                                     ) {
@@ -185,7 +188,7 @@ fun ClockWidget(
                                     }
                                 ) {
                                     ClockFace(
-                                        style = clockStyle,
+                                        style = effectiveClockStyle,
                                         compact = false,
                                         darkColors = darkColors,
                                         width = size.first,
@@ -228,7 +231,7 @@ fun ClockWidget(
                                         }
                                     },
                                 )
-                                if (clockStyle !is ClockWidgetStyle.Empty) {
+                                if (effectiveClockStyle !is ClockWidgetStyle.Empty) {
                                     Box(
                                         modifier = Modifier
                                             .padding(horizontal = 16.dp)
@@ -242,7 +245,7 @@ fun ClockWidget(
                                 }
                                 Box(
                                     modifier = Modifier.padding(top = 8.dp).clickable(
-                                        enabled = clockStyle !is ClockWidgetStyle.Empty,
+                                        enabled = effectiveClockStyle !is ClockWidgetStyle.Empty,
                                         indication = null,
                                         interactionSource = remember { MutableInteractionSource() }
                                     ) {
@@ -250,7 +253,7 @@ fun ClockWidget(
                                     }
                                 ) {
                                     ClockFace(
-                                        style = clockStyle,
+                                        style = effectiveClockStyle,
                                         compact = true,
                                         darkColors = darkColors,
                                         width = size.first,
@@ -296,12 +299,13 @@ fun AodClock(modifier: Modifier = Modifier) {
         viewModel.updateTime(time)
     }
 
-    val effectiveStyle = if (clockStyle is ClockWidgetStyle.Empty) {
+    val effectiveBaseStyle = LocalOrbTheme.current.clockStyleOverride ?: clockStyle
+    val effectiveStyle = if (effectiveBaseStyle is ClockWidgetStyle.Empty) {
         ClockWidgetStyle.Digital1()
     } else {
-        clockStyle
+        effectiveBaseStyle
     }
-    val isCompact = if (clockStyle is ClockWidgetStyle.Empty) true else (compact == true)
+    val isCompact = if (effectiveBaseStyle is ClockWidgetStyle.Empty) true else (compact == true)
 
     Box(
         modifier = modifier
